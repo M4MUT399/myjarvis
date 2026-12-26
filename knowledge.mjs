@@ -16,7 +16,7 @@ const metadata=`query($repo:String!){
     name isEmpty pushedAt primaryLanguage{name} defaultBranchRef{target{oid}}
     issues(first:8,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title}}
     pullRequests(first:8,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){
-      totalCount nodes{number title changedFiles files(first:30){nodes{path additions deletions}}}
+      totalCount nodes{number title baseRefName headRefName bodyText changedFiles files(first:30){nodes{path additions deletions}}}
     }
   }
 }`
@@ -80,6 +80,7 @@ export async function status(repo){
   if(!r||r.name.toLowerCase()!==repo||result.errors?.length)throw Error('Repository unavailable')
   const issues=r.issues.totalCount, prs=r.pullRequests.totalCount
   const pulls=r.pullRequests.nodes.map(x=>({type:'PR',number:x.number,title:clean(x.title,160),
+    base:clean(x.baseRefName,90),head:clean(x.headRefName,90),description:clean(x.bodyText||'',460),
     changed:x.changedFiles,files:(x.files?.nodes||[]).filter(f=>safe(f.path))}))
   const items=[...pulls,...r.issues.nodes.map(x=>({type:'Issue',number:x.number,title:clean(x.title,160)}))]
   const sha=r.defaultBranchRef?.target?.oid
@@ -114,7 +115,9 @@ export function documents(rows){
     }
     for(const item of r.items){
       const files=item.files?.slice(0,4).map(f=>f.path+' +'+f.additions+' -'+f.deletions).join(', ')
-      add(item.type+' #'+item.number,item.title+(files?' | '+files:''),item.files?10:8)
+      const details=item.files?'OPEN, base '+(item.base||'unknown')+' · '+item.title+
+        ' | reported (unverified): '+(item.description||'—')+' | files: '+files:item.title
+      add(item.type+' #'+item.number,details,item.files?10:8)
     }
   }
   return result

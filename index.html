@@ -37,6 +37,27 @@ summary{cursor:pointer;color:#79ecd2}
 button:disabled{opacity:.6;cursor:default}
 #lookup{width:100%;margin-top:14px}
 #memoryError{color:#ffcda3}
+#center{margin-bottom:18px;border-color:#2c454c;background:linear-gradient(145deg,#111f2c,#101823 65%)}
+#targets,.responses{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:12px;margin:16px 0}
+#targets label,.responses>div{background:#0c141f;border:1px solid #ffffff20;border-radius:12px;padding:14px;min-width:0}
+#targets label{cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:6px 10px}
+#targets label:has(:checked){border-color:#66d8be;background:#12312f}
+#targets small{grid-column:2}
+#targets input{margin:2px 0}
+[data-state=ready],[data-state=done],#dest{color:#79ecd2}
+#agentError,[data-state=failed],[data-state=partial],[data-state=login]{color:#ffcb91}
+#center button:not(.primary){font-size:13px;padding:7px 10px}
+#center label{font-size:14px}
+#missionText{width:100%;resize:vertical;min-height:72px;background:#090f18;color:inherit;border:1px solid #ffffff26;border-radius:10px;padding:14px;font:inherit;margin-bottom:10px}
+.queue{margin:18px 0 12px;padding-top:15px;border-top:1px solid #ffffff1c}
+.mission{border-top:1px solid #ffffff1c;padding:13px 0;overflow-wrap:anywhere}
+.mission summary small{display:block;margin-top:6px;line-height:1.6}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 system-ui;max-height:440px;overflow:auto}
+dialog{color:#eef4fb;background:#101823;border:1px solid #42646b;border-radius:18px;padding:22px;width:min(740px,94%);overflow-wrap:anywhere}
+dialog::backdrop{background:#05090fcb}
+#previewText{background:#070e16;padding:14px;max-height:39vh}
+#preview .row{margin-top:18px}
+@media(max-width:600px){#targets label{padding:10px}#targets{gap:7px}#center .primary{width:100%}}
 </style>
 <main>
 <header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
@@ -44,6 +65,33 @@ button:disabled{opacity:.6;cursor:default}
 <div class="row"><h1 id="headline"></h1><button class="push primary" id="brief"></button></div>
 <div role="status" id="notice"></div>
 <nav></nav>
+<article id="center">
+<div class="row"><strong id="agentHeading"></strong><button class="push" id="checkAgents"></button></div>
+<small id="access"></small>
+<div id="targets">
+<label><input type="checkbox" value="qwen" checked><b>Qwen3 8B</b><small id="status-qwen"></small></label>
+<label><input type="checkbox" value="codex"><b>Codex · OpenAI</b><small id="status-codex"></small></label>
+<label><input type="checkbox" value="claude"><b>Claude Code · Anthropic</b><small id="status-claude"></small></label>
+</div>
+<textarea id="missionText" rows="2" maxlength="1500"></textarea>
+<div class="row">
+<label><input type="checkbox" id="attach"> <span id="attachLabel"></span></label>
+<select id="priority"><option value="0">Normal</option><option value="1"></option></select>
+<button class="primary push" id="review"></button>
+</div>
+<div id="agentError" role="alert"></div>
+<div class="row queue"><b id="historyTitle"></b><small id="queueCount"></small>
+<button class="push" id="newer" disabled></button><button id="older" disabled></button></div>
+<div id="jobs"></div>
+</article>
+<dialog id="preview" aria-labelledby="reviewTitle">
+<h2 id="reviewTitle"></h2><b id="dest"></b>
+<pre id="previewText" tabindex="0"></pre>
+<p id="warning"></p>
+<label id="consentRow"><input type="checkbox" id="consent"> <span id="consentText"></span></label>
+<div class="row"><button id="dismiss" autofocus></button><button class="primary push" id="confirm" disabled></button></div>
+</dialog>
+
 <article class="facts">
 <div class="row"><strong id="evidenceTitle"></strong><small class="push" id="updated"></small></div>
 <div id="facts"></div>
@@ -63,6 +111,7 @@ button:disabled{opacity:.6;cursor:default}
 <small id="health"></small><p id="privacy"></p>
 </main>
 <script type="module">
+import {mount} from './panel.js'
 const $=s=>document.querySelector(s)
 const projects=await (await fetch('/projects')).json()
 let current='Revline', en=localStorage.lang==='en', stats=[], synced=''
@@ -70,6 +119,7 @@ const t=(a,b)=>en?b:a
 let data=Object.fromEntries(Object.keys(projects).map(p=>[p,[]]))
 let saving=false,loaded=false
 const headers={'X-Jarvis':'1','Content-Type':'application/json'}
+const center=mount({node,t,headers})
 async function save(action,fields={}){
   if(saving)return
   saving=true
@@ -122,7 +172,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.4'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.5'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -186,6 +236,10 @@ async function chat(action,analysis=false){
   pending=action!=='history'
   chatLabels()
   $('#feedback').textContent=action==='ask'?t('Gerando resposta no Mac…','Generating on Mac…'):''
+  const start=Date.now()
+  const timer=action==='ask'?setInterval(()=>{
+    if(id===request)$('#feedback').textContent=t('Gerando no Mac · ','Generating on Mac · ')+Math.floor((Date.now()-start)/1000)+' s'
+  },1000):null
   try{
     const res=await fetch('/chat',{method:'POST',headers:{'X-Jarvis':'1','Content-Type':'application/json'},
       body:JSON.stringify({action,project:current,question,analysis,semantic:$("#semantic").checked,en})})
@@ -208,11 +262,13 @@ async function chat(action,analysis=false){
     $('#question').value=''
     $('#feedback').textContent=''
   }catch(e){
-    if(id===request)$('#feedback').textContent=e.message==='422'?t('Sugestões sem referências válidas. Confira as fontes e tente novamente.','Invalid references. Check sources and retry.'):
+    if(id===request)$('#feedback').textContent=e.message==='429'?t('Qwen está ocupado. Aguarde e tente novamente.','Qwen is busy. Try again shortly.'):
+      e.message==='422'?t('Sugestões sem referências válidas. Confira as fontes e tente novamente.','Invalid references. Check sources and retry.'):
       e.message==='424'?'ollama pull qwen3:8b':
       e.message==='502'?t('Sem resposta. Verifique o Ollama com ollama list.','No reply. Check Ollama with ollama list.'):
       t('Chat indisponível. Tente novamente.','Chat unavailable. Try again.')
   }finally{
+    clearInterval(timer)
     if(id===request){pending=false;chatLabels()}
   }
 }
@@ -229,7 +285,7 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#local').textContent=t('Espaço local','Local workspace')
+  $('#local').textContent=t('Espaço local · 0.5','Local workspace · 0.5')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')
@@ -246,6 +302,7 @@ function render(){
     node('small',count+t(count===1?' pendente':' pendentes',' pending')+' · '+rs.length+' repo'+(rs.length>1?'s':''),b)
     b.onclick=()=>{current=name;$('#lookup').value='';$('#browse').open=false;chat("history");$('#task').value='';render()}
   }
+  center(current,en)
   facts()
   $('#semanticLabel').textContent=t('Busca semântica opcional · nomic-embed-text','Optional semantic search · nomic-embed-text')
   $('#project').textContent=current+' / '+t('Missões e decisões','Missions & decisions')
@@ -273,6 +330,14 @@ function render(){
     }
     const span=node('span',m.text,row)
     if(m.done)span.style.textDecoration='line-through'
+    if(!m.note&&!m.done){
+      const use=node('button',t('Revisar','Review'),row)
+      use.onclick=()=>{
+        if($('#missionText').value.trim()&&!confirm(t('Substituir o rascunho?','Replace draft?')))return
+        $('#missionText').value=m.text
+        $('#missionText').focus()
+      }
+    }
     const del=node('button','×',row)
     del.ariaLabel=t('Excluir','Delete')
     del.onclick=()=>{if(confirm(t('Excluir registro?','Delete entry?'))){save('delete',{id:m.id})}}
@@ -297,6 +362,8 @@ function render(){
     for(const x of [...r.items,...r.sources]){
       const link=node('a',x.path||x.type+' #'+x.number+' · '+x.title,d)
       link.href=a.href+(x.path?'/blob/'+r.sha+'/'+x.path.split('/').map(encodeURIComponent).join('/'):(x.type==='PR'?'/pull/':'/issues/')+x.number)
+      if(x.base)node('p',t('PR aberto · destino ','Open PR · base ')+x.base+' · '+x.head,d)
+      if(x.description)node('p',t('Relato do autor · ','Author report · ')+x.description,d)
       if(x.files)node('p',x.files.length+'/'+x.changed+' · '+x.files.map(f=>f.path+' +'+f.additions+' −'+f.deletions).join(' · '),d)
       link.target='_blank'
       link.rel='noopener'
@@ -306,7 +373,7 @@ function render(){
   $('#hint').textContent=stats.length?t('Itens abertos e último push (UTC). Última consulta bem-sucedida no painel · ','Open items and last push (UTC). Latest successful dashboard query · ')+synced:t('Atualize para consultar os repositórios via GitHub CLI.','Refresh to check repositories via GitHub CLI.')
   $('#notice').textContent=stats.some(x=>x.error||x.stale)?t('Acesso incompleto. Confira gh auth status e as permissões.','Incomplete access. Check gh auth status and permissions.'):''
   chatLabels()
-  $('#privacy').textContent=t('Memória SQLite neste Mac · Missões manuais. O chat usa amostras parciais. Confira cada sugestão antes de agir.','SQLite storage on this Mac · Manual missions. The chat uses partial samples. Check suggestions before acting.')
+  $('#privacy').textContent=t('Memória SQLite neste Mac · As missões exigem confirmação. O chat usa amostras parciais. Confira cada sugestão antes de agir.','SQLite storage on this Mac · Missions require confirmation. The chat uses partial samples. Check suggestions before acting.')
 }
 $('form').onsubmit=async e=>{
   e.preventDefault()
@@ -328,8 +395,17 @@ $('#sync').onclick=async()=>{
   }catch{$('#notice').textContent=t('Falha de conexão','Connection failed')}
   finally{$('#sync').disabled=false;chatLabels()}
 }
-$('#brief').onclick=()=>{
+$('#brief').onclick=async()=>{
   const lines=['MyJarvis · '+new Date().toISOString()]
+  let runs
+  try{
+    const response=await fetch('/day',{headers})
+    if(response.ok)runs=await response.json()
+  }catch{}
+  lines.push(t('Missões autorizadas hoje · Orlando · consumo informado','Missions approved today · Orlando · reported usage'))
+  if(!runs)lines.push(t('Histórico indisponível','History unavailable'))
+  else if(!runs.length)lines.push(t('Sem missões hoje','No missions today'))
+  else for(const r of runs)lines.push([r.project,'#'+r.id,r.agent,r.state,(r.tokens??'—')+' tokens'].join(' · '))
   for(const [name,list] of Object.entries(data)){
     lines.push('',name,...list.map(m=>(m.note?t('Decisão: ','Decision: '):m.done?'[x] ':'[ ] ')+m.text))
   }
