@@ -76,11 +76,14 @@ createServer(async(req,res)=>{
     res.writeHead(code,{'Content-Type':'application/json'})
     res.end(JSON.stringify(value))
   }
-  if(req.headers.host!=='127.0.0.1:4310'||
-    ![undefined,'none','same-origin'].includes(req.headers['sec-fetch-site'])) return send({},403)
+  // Allow links to the dashboard, never cross-site calls to its data APIs.
+  const documentNavigation = req.method==='GET' && req.url.split('?')[0]==='/' &&
+    req.headers['sec-fetch-mode']==='navigate' && req.headers['sec-fetch-dest']==='document'
+  if(req.headers.host!=='127.0.0.1:4310'|| (!documentNavigation &&
+    ![undefined,'none','same-origin'].includes(req.headers['sec-fetch-site']))) return send({},403)
   if(req.method==='POST' && req.url==='/chat' && req.headers.origin==='http://127.0.0.1:4310' && req.headers['x-jarvis']==='1')return chat(req,send)
   if(req.method!=='GET')return send({},403)
-  if(req.url==='/'){
+  if(req.url.split('?')[0]==='/'){
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
     return res.end(html)
   }
