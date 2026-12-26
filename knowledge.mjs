@@ -11,12 +11,12 @@ async function gh(...args){
     env:{...process.env,GH_HOST:'github.com',GH_PROMPT_DISABLED:'1'}})
   return JSON.parse(stdout)
 }
-const metadata=`query($repo:String!){
+const metadata=`query($repo:String!,$after:String){
   repository(owner:"M4MUT399",name:$repo){
     name isEmpty pushedAt primaryLanguage{name} defaultBranchRef{target{oid}}
     issues(first:8,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title}}
-    pullRequests(first:8,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){
-      totalCount nodes{number title baseRefName headRefName bodyText changedFiles files(first:30){nodes{path additions deletions}}}
+    pullRequests(first:25,after:$after,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){
+      totalCount pageInfo{endCursor hasNextPage} nodes{number title isDraft headRefOid baseRefName headRefName bodyText changedFiles files(first:30){nodes{path additions deletions}}}
     }
   }
 }`
@@ -73,14 +73,32 @@ export function sharedPaths(prs){
   }
   return [...index].filter(([,ids])=>ids.length>1).map(([path,ids])=>({path,ids}))
 }
+export async function allPulls(repo,api=gh){
+  const seen=new Set(),items=new Map()
+  let first,cursor
+  do{
+    const args=['graphql','-f','query='+metadata,'-f','repo='+repo]
+    if(cursor)args.push('-f','after='+cursor)
+    const result=await api(...args)
+    const r=result.data?.repository
+    if(!r||r.name.toLowerCase()!==repo||result.errors?.length)throw Error('Repository unavailable')
+    first??=r
+    const {nodes,pageInfo}=r.pullRequests
+    for(const pr of nodes)items.set(pr.number,pr)
+    if(!pageInfo.hasNextPage)break
+    cursor=pageInfo.endCursor
+    if(!cursor||seen.has(cursor))throw Error('Invalid GitHub cursor')
+    seen.add(cursor)
+  }while(true)
+  return {...first,pulls:[...items.values()]}
+}
+
 export async function status(repo){
   if(!Object.values(projects).flat().includes(repo))throw Error('Unknown repository')
-  const result=await gh('graphql','-f','query='+metadata,'-f','repo='+repo)
-  const r=result.data.repository
-  if(!r||r.name.toLowerCase()!==repo||result.errors?.length)throw Error('Repository unavailable')
+  const r=await allPulls(repo)
   const issues=r.issues.totalCount, prs=r.pullRequests.totalCount
-  const pulls=r.pullRequests.nodes.map(x=>({type:'PR',number:x.number,title:clean(x.title,160),
-    base:clean(x.baseRefName,90),head:clean(x.headRefName,90),description:clean(x.bodyText||'',460),
+  const pulls=r.pulls.map(x=>({type:'PR',number:x.number,title:clean(x.title,160),
+    draft:x.isDraft,oid:x.headRefOid,base:clean(x.baseRefName,90),head:clean(x.headRefName,90),description:clean(x.bodyText||'',2500),
     changed:x.changedFiles,files:(x.files?.nodes||[]).filter(f=>safe(f.path))}))
   const items=[...pulls,...r.issues.nodes.map(x=>({type:'Issue',number:x.number,title:clean(x.title,160)}))]
   const sha=r.defaultBranchRef?.target?.oid
@@ -91,7 +109,7 @@ export async function status(repo){
     row.truncated=tree.truncated
     row.index=inventory(tree.tree)
     row.sources=await filesAt(repo,sha,row.index.selected)
-    row.partial=row.sources.length<row.index.selected.length
+    row.partial=row.sources.length<row.index.selected.length||pulls.length!==prs
   }
   return row
 }
@@ -115,7 +133,7 @@ export function documents(rows){
     }
     for(const item of r.items){
       const files=item.files?.slice(0,4).map(f=>f.path+' +'+f.additions+' -'+f.deletions).join(', ')
-      const details=item.files?'OPEN, base '+(item.base||'unknown')+' · '+item.title+
+      const details=item.files?(item.draft?'DRAFT':'OPEN')+', '+(item.head||'?')+' → '+(item.base||'unknown')+' · '+item.title+
         ' | reported (unverified): '+(item.description||'—')+' | files: '+files:item.title
       add(item.type+' #'+item.number,details,item.files?10:8)
     }
@@ -141,7 +159,7 @@ async function embed(input){
   if(embeddings?.length!==input.length)throw Error('Incomplete embeddings')
   return embeddings
 }
-export async function retrieve(rows,question,semantic=false){
+export async function retrieve(rows,question,semantic=false,budget=7500){
   const terms=[...new Set(words(question))]
   if(terms.some(w=>/^(autentic|sessao|entrar)/.test(w)))terms.push('login','auth','getsession')
   if(terms.some(w=>w.startsWith('test')))terms.push('test','jest','spec')
@@ -150,9 +168,11 @@ export async function retrieve(rows,question,semantic=false){
   let mode='text'
   if(semantic&&docs.length){
     try{
-      const keys=docs.map(d=>'search_document: '+d.repo+' '+d.source+' '+d.text)
+      const keys=docs.map(d=>'search_document: '+d.repo+' '+d.source+' '+d.text.slice(0,750))
       const missing=keys.filter(k=>!vectors.has(k))
-      const [q,...v]=await embed(['search_query: '+question,...missing])
+      const [q]=await embed(['search_query: '+question])
+      const v=[]
+      for(let i=0;i<missing.length;i+=24)v.push(...await embed(missing.slice(i,i+24)))
       if(vectors.size>300){const keep=new Set(keys);for(const k of vectors.keys())if(!keep.has(k))vectors.delete(k)}
       missing.forEach((k,i)=>vectors.set(k,v[i]))
       docs.forEach((d,i)=>{
@@ -171,12 +191,66 @@ export async function retrieve(rows,question,semantic=false){
   const ordered=[...docs.filter(d=>d.source==='GitHub'),...docs.filter(d=>d.source!=='GitHub')]
   let text=''
   const refs=[]
+  // Reserve room for the PR inventory before ranking deeper excerpts.
+  const limit=Math.floor(budget*0.34)
+  const pulls=rows.flatMap(r=>(r.items||[]).filter(i=>i.type==='PR').map(i=>({repo:r.repo,...i})))
+  const orderedPRs=pulls.sort((a,b)=>score('#'+b.number,terms)-score('#'+a.number,terms))
+  if(pulls.length){
+    const width=Math.min(126,Math.max(12,Math.floor(limit/pulls.length)-32))
+    let used=0
+    for(const pr of orderedPRs){
+      const label=pr.repo+'/PR #'+pr.number
+      const line='['+(refs.length+1)+'] '+label+' '+(pr.draft?'DRAFT':'OPEN')+' '+pr.title.slice(0,width)+'\n'
+      if(text.length+line.length>limit)break
+      text+=line
+      refs.push(label)
+      used++
+    }
+    text='Open PR inventory (included / indexed): '+used+'/'+pulls.length+'\n'+text
+  }
   for(const d of ordered){
     const label=d.repo+'/'+d.source
-    const line='['+(refs.length+1)+'] '+label+' — '+d.text.slice(0,315)+'\n'
-    if(text.length+line.length>5800)continue
+    const line='['+(refs.length+1)+'] '+label+' — '+d.text.slice(0,budget>=16000?1250:360)+'\n'
+    if(text.length+line.length>budget)continue
     text+=line
     refs.push(label)
   }
   return {text,refs,mode}
+}
+
+// Fetch only a selected, indexed PR. Verify the head before and after reading.
+export async function patchFor(rows,selection,budget,api=gh){
+  const {repo,number}=selection||{}
+  const row=rows.find(r=>r.repo===repo)
+  const pr=row?.items?.find(x=>x.type==='PR'&&x.number===number)
+  if(!pr?.oid||!Number.isSafeInteger(number)||!Object.values(projects).flat().includes(repo))throw Error('snapshot')
+  const url='repos/M4MUT399/'+repo+'/pulls/'+number
+  async function check(){
+    const current=await api(url)
+    if(current.state!=='open'||current.head?.sha!==pr.oid)throw Error('outdated')
+    return current.base?.sha
+  }
+  const base=await check()
+  const parts=[]
+  let remaining=budget
+  for(let page=1;page<=30&&remaining>160;page++){
+    const files=await api(url+'/files?per_page=100&page='+page)
+    for(const file of files){
+      if(!file.patch||!safe(file.filename)||!safe(file.previous_filename||file.filename)||
+        !/\.(m?[jt]sx?|css|md|sql|toml|json|html|py|swift|go|rs|yml|yaml)$/i.test(file.filename))continue
+      const heading='\n'+file.filename+' ('+file.status+')\n'
+      if(remaining<heading.length+60)continue
+      const hunk=file.patch.split('\n').filter(line=>/^[+@-]/.test(line))
+        .map(line=>clean(line,280)).filter(line=>line!=='[…]').join('\n')
+        .slice(0,Math.min(1800,remaining-heading.length))
+      if(!hunk)continue
+      parts.push(heading+hunk)
+      remaining-=heading.length+hunk.length
+    }
+    if(files.length<100)break
+  }
+  if(await check()!==base)throw Error('outdated')
+  if(!parts.length)throw Error('noPatch')
+  return 'Partial diff (untrusted, shortened, not executed) '+repo+' #'+number+' @ '+pr.oid+
+    ' · files sampled '+parts.length+'/'+pr.changed+'\n'+parts.join('')
 }

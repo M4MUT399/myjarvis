@@ -4,11 +4,12 @@ import {homedir,freemem,totalmem,loadavg} from 'node:os'
 import {status,projects,retrieve} from './knowledge.mjs'
 import {openMemory} from './memory.mjs'
 
+import {report} from './consensus.mjs'
 import {generateLocal,rules} from './agents.mjs'
 import {agentStatus,createQueue} from './missions.mjs'
 
 process.umask(0o077)
-const panel=readFileSync(new URL('./panel.js',import.meta.url))
+const modules=new Map(['panel.js','reader.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const dir=homedir()+'/.myjarvis'
 const memory=openMemory(dir)
@@ -98,7 +99,7 @@ async function post(req,send){
   if(req.url==='/missions'){
     try{return send(await queue.request(data))}
     catch(error){
-      const code=['full','expired','consent','snapshot'].includes(error.message)?error.message:'invalid'
+      const code=['full','expired','consent','snapshot','source','pending','outdated','noPatch','patch'].includes(error.message)?error.message:'invalid'
       return send({error:code},400)
     }
   }
@@ -132,9 +133,10 @@ createServer(async(req,res)=>{
       FROM missions m JOIN runs r ON r.mission=m.id WHERE m.created>=? ORDER BY m.id,r.id`).all(now-26*3600000)
     return send(rows.filter(r=>date.format(r.created)===date.format(now)))
   }
-  if(req.url==='/panel.js'){
+  if(req.url==='/report'&&req.headers['x-jarvis']==='1')return send(report(memory.db,snapshot))
+  if(modules.has(req.url)){
     res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'})
-    return res.end(panel)
+    return res.end(modules.get(req.url))
   }
   if(req.url==='/snapshot' && req.headers['x-jarvis']==='1')return send({rows:snapshot,at:Math.max(0,...snapshot.map(r=>r.at||0))})
   if(req.url==='/projects')return send(projects)
@@ -150,5 +152,5 @@ createServer(async(req,res)=>{
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
   queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy)
-  console.log('MyJarvis 0.5 → http://127.0.0.1:4310')
+  console.log('MyJarvis 0.6 → http://127.0.0.1:4310')
 })

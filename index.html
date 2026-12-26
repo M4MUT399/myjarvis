@@ -58,11 +58,52 @@ dialog::backdrop{background:#05090fcb}
 #previewText{background:#070e16;padding:14px;max-height:39vh}
 #preview .row{margin-top:18px}
 @media(max-width:600px){#targets label{padding:10px}#targets{gap:7px}#center .primary{width:100%}}
+#patch{width:100%;min-width:0;text-overflow:ellipsis;order:5}
+.synthesis{margin:15px 0;padding:16px;border-radius:12px;background:linear-gradient(110deg,#112f30,#152434);border:1px solid #305954}
+.synthesis b{color:#a3f2df}
+.synthesis small{display:block;margin:7px 0}
+.synthesis .row{margin-top:12px}
+#center .responseTools,.responseTools{gap:6px;margin:12px 0}
+#center .responseTools button,.responseTools button,.quickTask{padding:6px 9px;font-size:12px}
+.quickTask{margin:4px 6px}
+.answer{max-height:470px;overflow:auto;white-space:normal;padding-right:6px}
+.markdown{overflow-wrap:anywhere;line-height:1.6;font-size:15px}
+.markdown p,.markdown li{color:#cbd9e7;margin:8px 0}
+.markdown h3,.markdown h4,.markdown h5{line-height:1.35;font-size:1.08em;color:#f3fafc;margin:1.25em 0 .6em}
+.markdown h3{font-size:1.28em}
+.markdown ul,.markdown ol{padding-left:1.5em}
+.markdown hr{border:none;border-top:1px solid #2b414f;margin:20px 0}
+.markdown code{padding:2px 4px;color:#90ebda;background:#1a3039;border-radius:4px;font-size:.9em}
+.tableWrap{overflow:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{vertical-align:top;text-align:left;border:1px solid #314655;padding:9px;min-width:96px;overflow-wrap:anywhere}
+th{background:#19303b;color:#a3f2df}
+tbody tr:nth-child(odd),tr:nth-child(odd) td{background:#152433}
+#viewer{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0 4vw 6vh;border:none;border-radius:0;margin:0}
+.readerBar{padding:18px 0;position:sticky;top:0;background:#101823f7;border-bottom:1px solid #2b414f}
+#viewerBody{max-width:1060px;margin:24px auto;font-size:17px}
+#viewerBody .markdown{font-size:17px}
+.reportProject{display:block;margin-top:28px;border-top:1px solid #365061}
+#taskDraft{width:100%;background:#0b121c;color:inherit;font:inherit;padding:14px;margin-bottom:16px;border-radius:10px}
+#paper{display:none}
+@media print{
+  @page{margin:15mm}
+  body.printing{background:white;color:black;margin:0}
+  body.printing main,body.printing dialog,body.printing dialog::backdrop{display:none!important}
+  body.printing #paper{display:block}
+  #paper *{color:#101823!important;background:transparent!important;overflow:visible;max-height:none;white-space:normal}
+  #paper p,#paper li{font-size:10.5pt}
+  #paper pre{white-space:pre-wrap}
+  #paper table{table-layout:fixed;font-size:9pt}
+  #paper th,#paper td{min-width:0;padding:4pt;border-color:#becad1}
+  #paper tr{break-inside:avoid}
+  #paper h3,#paper h4,#paper h5{break-after:avoid}
+}
 </style>
 <main>
 <header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
 <div id="clock"></div>
-<div class="row"><h1 id="headline"></h1><button class="push primary" id="brief"></button></div>
+<div class="row"><h1 id="headline"></h1><button class="push" id="report"></button><button class="primary" id="brief"></button></div>
 <div role="status" id="notice"></div>
 <nav></nav>
 <article id="center">
@@ -76,6 +117,7 @@ dialog::backdrop{background:#05090fcb}
 <textarea id="missionText" rows="2" maxlength="1500"></textarea>
 <div class="row">
 <label><input type="checkbox" id="attach"> <span id="attachLabel"></span></label>
+<select id="patch" hidden></select>
 <select id="priority"><option value="0">Normal</option><option value="1"></option></select>
 <button class="primary push" id="review"></button>
 </div>
@@ -110,7 +152,18 @@ dialog::backdrop{background:#05090fcb}
 <p role="status" id="feedback"></p></article>
 <small id="health"></small><p id="privacy"></p>
 </main>
+<dialog id="viewer" aria-labelledby="viewerTitle">
+<div class="row readerBar"><strong id="viewerTitle"></strong><button class="push" id="viewerPrint"></button><button id="viewerClose" autofocus></button></div>
+<div id="viewerBody"></div>
+</dialog>
+<dialog id="taskDialog" aria-labelledby="taskTitle">
+<h2 id="taskTitle"></h2><p id="taskHelp"></p>
+<textarea id="taskDraft" maxlength="500" rows="5" aria-labelledby="taskTitle"></textarea>
+<div class="row"><button id="taskCancel"></button><button class="primary push" id="taskSave"></button></div>
+</dialog>
+<div id="paper"></div>
 <script type="module">
+import {reader} from './reader.js'
 import {mount} from './panel.js'
 const $=s=>document.querySelector(s)
 const projects=await (await fetch('/projects')).json()
@@ -119,7 +172,8 @@ const t=(a,b)=>en?b:a
 let data=Object.fromEntries(Object.keys(projects).map(p=>[p,[]]))
 let saving=false,loaded=false
 const headers={'X-Jarvis':'1','Content-Type':'application/json'}
-const center=mount({node,t,headers})
+const view=reader(t,save)
+const center=mount({node,t,headers,view})
 async function save(action,fields={}){
   if(saving)return
   saving=true
@@ -172,7 +226,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.5'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.6'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -192,6 +246,7 @@ function facts(){
   }
   node('p',t('Contagem por nome de arquivo. Zero significa que o índice não encontrou correspondências. Testes e migrações não foram executados.','Counts use filename patterns. Zero means no indexed matches. Tests and migrations were not run.'),host)
   for(const r of rows){
+    if(r.items.filter(i=>i.type==='PR').length!==r.prs||r.items.some(i=>i.type==='PR'&&!i.oid))node('p',r.repo+t(' · Atualize o GitHub para obter todos os PRs e selecionar um diff.',' · Refresh GitHub for all PRs and diff selection.'),host)
     if(r.stale||r.truncated||r.partial)node('p',r.repo+t(' · Dados parciais ou em cache. Confira as fontes.',' · Partial or cached data. Check sources.'),host)
     const manifest=r.sources.find(x=>x.path.endsWith('package.json'))
     if(manifest)node('p',r.repo+' · '+manifest.text.split(' | ')[0],host)
@@ -249,7 +304,7 @@ async function chat(action,analysis=false){
     thread.replaceChildren()
     for(const row of rows){
       node('small',row.question,thread).style.color='#79ecd2'
-      node('p',row.answer,thread)
+      view.response(node('div','',thread),current+' · Jarvis',row.answer)
       if(row.refs){
         const refs=JSON.parse(row.refs)
         const d=node('details','',thread)
@@ -285,7 +340,7 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#local').textContent=t('Espaço local · 0.5','Local workspace · 0.5')
+  $('#local').textContent=t('Espaço local · 0.6','Local workspace · 0.6')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')
@@ -302,7 +357,7 @@ function render(){
     node('small',count+t(count===1?' pendente':' pendentes',' pending')+' · '+rs.length+' repo'+(rs.length>1?'s':''),b)
     b.onclick=()=>{current=name;$('#lookup').value='';$('#browse').open=false;chat("history");$('#task').value='';render()}
   }
-  center(current,en)
+  center(current,en,activeRows())
   facts()
   $('#semanticLabel').textContent=t('Busca semântica opcional · nomic-embed-text','Optional semantic search · nomic-embed-text')
   $('#project').textContent=current+' / '+t('Missões e decisões','Missions & decisions')
@@ -362,7 +417,7 @@ function render(){
     for(const x of [...r.items,...r.sources]){
       const link=node('a',x.path||x.type+' #'+x.number+' · '+x.title,d)
       link.href=a.href+(x.path?'/blob/'+r.sha+'/'+x.path.split('/').map(encodeURIComponent).join('/'):(x.type==='PR'?'/pull/':'/issues/')+x.number)
-      if(x.base)node('p',t('PR aberto · destino ','Open PR · base ')+x.base+' · '+x.head,d)
+      if(x.base)node('p',(x.draft?t('Rascunho · destino ','Draft · base '):t('PR aberto · destino ','Open PR · base '))+x.base+' · '+x.head,d)
       if(x.description)node('p',t('Relato do autor · ','Author report · ')+x.description,d)
       if(x.files)node('p',x.files.length+'/'+x.changed+' · '+x.files.map(f=>f.path+' +'+f.additions+' −'+f.deletions).join(' · '),d)
       link.target='_blank'
