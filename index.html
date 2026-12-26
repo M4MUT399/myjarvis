@@ -37,7 +37,7 @@ p{color:#acbdcf;line-height:1.6}#items{margin-top:20px}
 </section>
 <article style="margin-top:18px">
 <div class="row"><strong>Jarvis</strong><small>Qwen3 8B · Ollama</small><button class="push" id="clear"></button></div>
-<p id="scope"></p><div id="thread" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></div>
+<p id="scope"></p><button id="analyze" style="margin-bottom:16px"></button><div id="thread" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></div>
 <form class="row" id="chat"><input type="text" id="question" required maxlength="1500"><button class="primary" id="ask"></button></form>
 <p role="status" id="feedback"></p></article>
 <p id="privacy"></p>
@@ -64,6 +64,9 @@ function chatLabels(){
   $('#scope').textContent=current+t(' · Histórico local no Mac. Usa missões e decisões recentes.',' · Local history on this Mac. Uses recent missions and decisions.')
   $('#question').placeholder=t('Pergunte ao Jarvis sobre ','Ask Jarvis about ')+current
   $('#question').ariaLabel=$('#question').placeholder
+  const ready=stats.some(x=>projects[current].includes(x.repo)&&!x.error&&!x.empty)
+  $('#analyze').disabled=!ready||pending||$('#sync').disabled
+  $('#analyze').textContent=ready?t('Analisar projeto · GitHub','Analyze project · GitHub'):t('Atualize o GitHub para analisar','Refresh GitHub to analyze')
   $('#ask').textContent=pending?'…':t('Enviar','Send')
   $('#clear').textContent=t('Limpar conversa','Clear chat')
   for(const el of document.querySelectorAll('#chat input,#ask,#clear,nav button'))el.disabled=pending
@@ -103,6 +106,11 @@ async function chat(action){
     if(id===request){pending=false;chatLabels()}
   }
 }
+$('#analyze').onclick=()=>{
+  if($('#question').value.trim())return $('#question').focus()
+  $('#question').value=t('Com base nas amostras do GitHub, resuma tecnologias e pendências. Cite as fontes, indique lacunas e proponha três prioridades para a semana.','Using GitHub samples, summarize technologies and open work. Cite sources, flag gaps and propose three priorities for the week.')
+  chat('ask')
+}
 $('#chat').onsubmit=e=>{e.preventDefault();chat('ask')}
 $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat history for ')+current+'?'))chat('clear')}
 function render(){
@@ -122,7 +130,7 @@ function render(){
     b.className=current===name?'active':''
     b.setAttribute('aria-pressed',current===name)
     const count=data[name].filter(m=>!m.note&&!m.done).length
-    node('small',count+t(' pendentes',' pending')+' · '+rs.length+' repo'+(rs.length>1?'s':''),b)
+    node('small',count+t(count===1?' pendente':' pendentes',' pending')+' · '+rs.length+' repo'+(rs.length>1?'s':''),b)
     b.onclick=()=>{current=name;chat("history");$('#task').value='';render()}
   }
   $('#project').textContent=current+' / '+t('Missões e decisões','Missions & decisions')
@@ -164,6 +172,20 @@ function render(){
     const r=stats.find(x=>x.repo===repo)
     if(r)node('small',r.error?t('Sem acesso','Unavailable'):r.open+' issues + PRs · '+(r.pushed?.slice(0,10)||'—'),s)
     node('b','↗',a)
+    if(!r||r.error)continue
+    const d=node('details','',$('#repos'))
+    d.style='overflow-wrap:anywhere;font-size:14px;padding-bottom:14px'
+    const title=r.empty?t('Repositório vazio','Empty repository'):
+      [r.language,r.issues+' issues',r.prs+' PRs',t('Ver fontes','Sources')].filter(Boolean).join(' · ')
+    node('summary',title,d).style='cursor:pointer;color:#79ecd2'
+    if(!r.sources.length&&!r.empty)node('p',t('Sem amostras nos caminhos consultados.','No samples at checked paths.'),d)
+    for(const x of [...r.items,...r.sources]){
+      const link=node('a',x.path||x.type+' #'+x.number+' · '+x.title,d)
+      link.href=a.href+(x.path?'/blob/HEAD/'+x.path:'/issues/'+x.number)
+      link.target='_blank'
+      link.rel='noopener'
+      if(x.path)node('p',x.text,d)
+    }
   }
   $('#hint').textContent=stats.length?t('Itens abertos e último push (UTC). Consulta às ','Open items and last push (UTC). Checked at ')+synced:t('Atualize para consultar os repositórios via GitHub CLI.','Refresh to check repositories via GitHub CLI.')
   $('#notice').textContent=stats.some(x=>x.error)?t('Acesso incompleto. Confira gh auth status e as permissões.','Incomplete access. Check gh auth status and permissions.'):''
@@ -180,16 +202,16 @@ $('form').onsubmit=e=>{
 }
 $('#lang').onclick=()=>{en=!en;localStorage.lang=en?'en':'pt';render()}
 $('#sync').onclick=async()=>{
-  $('#sync').disabled=true
+  $('#sync').disabled=true;chatLabels()
   $('#notice').textContent=t('Consultando…','Checking…')
   try{
     const res=await fetch('/sync',{headers:{'X-Jarvis':'1'}})
     if(!res.ok)throw Error()
     stats=await res.json()
-    synced=new Date().toLocaleTimeString()
+    synced=new Date().toLocaleString()
     render()
   }catch{$('#notice').textContent=t('Falha de conexão','Connection failed')}
-  finally{$('#sync').disabled=false}
+  finally{$('#sync').disabled=false;chatLabels()}
 }
 $('#brief').onclick=()=>{
   const lines=['MyJarvis · '+new Date().toISOString()]
@@ -202,6 +224,10 @@ $('#brief').onclick=()=>{
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
+try{
+  const cache=await (await fetch('/snapshot',{headers:{'X-Jarvis':'1'}})).json()
+  if(cache.rows?.length){stats=cache.rows;synced=new Date(cache.at).toLocaleString()}
+}catch{}
 render()
 chat('history')
 </script></html>
