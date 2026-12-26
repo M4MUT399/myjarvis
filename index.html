@@ -35,6 +35,11 @@ p{color:#acbdcf;line-height:1.6}#items{margin-top:20px}
 <div id="items"></div></article>
 <article><h2>GitHub</h2><div id="repos"></div><small id="hint"></small></article>
 </section>
+<article style="margin-top:18px">
+<div class="row"><strong>Jarvis</strong><small>Qwen3 8B · Ollama</small><button class="push" id="clear"></button></div>
+<p id="scope"></p><div id="thread" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></div>
+<form class="row" id="chat"><input type="text" id="question" required maxlength="1500"><button class="primary" id="ask"></button></form>
+<p role="status" id="feedback"></p></article>
 <p id="privacy"></p>
 </main>
 <script type="module">
@@ -54,6 +59,52 @@ function save(){
   localStorage.missions=JSON.stringify(data)
   render()
 }
+let pending=false, request=0
+function chatLabels(){
+  $('#scope').textContent=current+t(' · Histórico local no Mac. Usa missões e decisões recentes.',' · Local history on this Mac. Uses recent missions and decisions.')
+  $('#question').placeholder=t('Pergunte ao Jarvis sobre ','Ask Jarvis about ')+current
+  $('#question').ariaLabel=$('#question').placeholder
+  $('#ask').textContent=pending?'…':t('Enviar','Send')
+  $('#clear').textContent=t('Limpar conversa','Clear chat')
+  for(const el of document.querySelectorAll('#chat input,#ask,#clear,nav button'))el.disabled=pending
+}
+async function chat(action){
+  const id=++request
+  const question=$('#question').value.trim()
+  if(action==='ask'&&!question)return
+  const thread=$('#thread')
+  if(action==='history'){
+    thread.replaceChildren()
+    $('#question').value=''
+  }
+  pending=action!=='history'
+  chatLabels()
+  $('#feedback').textContent=action==='ask'?t('Gerando resposta no Mac…','Generating on Mac…'):''
+  const context=data[current].slice(0,10).map(m=>(m.note?'Decision':m.done?'Done':'Task')+' · '+m.text).join('\n').slice(0,1800)
+  try{
+    const res=await fetch('/chat',{method:'POST',headers:{'X-Jarvis':'1','Content-Type':'application/json'},
+      body:JSON.stringify({action,project:current,question,context,en})})
+    if(!res.ok)throw Error(res.status)
+    const rows=await res.json()
+    if(id!==request)return
+    thread.replaceChildren()
+    for(const row of rows){
+      node('small',row.question,thread).style.color='#79ecd2'
+      node('p',row.answer,thread)
+    }
+    thread.scrollTop=thread.scrollHeight
+    $('#question').value=''
+    $('#feedback').textContent=''
+  }catch(e){
+    if(id===request)$('#feedback').textContent=e.message==='424'?'ollama pull qwen3:8b':
+      e.message==='502'?t('Sem resposta. Verifique o Ollama com ollama list.','No reply. Check Ollama with ollama list.'):
+      t('Chat indisponível. Tente novamente.','Chat unavailable. Try again.')
+  }finally{
+    if(id===request){pending=false;chatLabels()}
+  }
+}
+$('#chat').onsubmit=e=>{e.preventDefault();chat('ask')}
+$('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat history for ')+current+'?'))chat('clear')}
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
@@ -72,7 +123,7 @@ function render(){
     b.setAttribute('aria-pressed',current===name)
     const count=data[name].filter(m=>!m.note&&!m.done).length
     node('small',count+t(' pendentes',' pending')+' · '+rs.length+' repo'+(rs.length>1?'s':''),b)
-    b.onclick=()=>{current=name;$('#task').value='';render()}
+    b.onclick=()=>{current=name;chat("history");$('#task').value='';render()}
   }
   $('#project').textContent=current+' / '+t('Missões e decisões','Missions & decisions')
   const labels=[t('Missão','Mission'),t('Decisão','Decision')]
@@ -116,7 +167,8 @@ function render(){
   }
   $('#hint').textContent=stats.length?t('Itens abertos e último push (UTC). Consulta às ','Open items and last push (UTC). Checked at ')+synced:t('Atualize para consultar os repositórios via GitHub CLI.','Refresh to check repositories via GitHub CLI.')
   $('#notice').textContent=stats.some(x=>x.error)?t('Acesso incompleto. Confira gh auth status e as permissões.','Incomplete access. Check gh auth status and permissions.'):''
-  $('#privacy').textContent=t('Dados salvos só neste navegador. Baixe o resumo antes de limpar os dados. As missões são manuais.','Saved only in this browser. Download the brief before clearing data. Missions are manual.')
+  chatLabels()
+  $('#privacy').textContent=t('Missões e decisões salvas só neste navegador. Baixe o resumo antes de limpar os dados. As missões são manuais.','Missions and decisions saved only in this browser. Download the brief before clearing data. Missions are manual.')
 }
 $('form').onsubmit=e=>{
   e.preventDefault()
@@ -151,4 +203,5 @@ $('#brief').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 render()
+chat('history')
 </script></html>
