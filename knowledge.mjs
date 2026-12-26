@@ -1,0 +1,179 @@
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+const run=promisify(execFile)
+
+export const projects={
+  Revline:['revline','revline-legal'], Goxl:['go-xl'],
+  'My Harborly':['harborly'], '2MT':['2mt-commerce','2mt-sistema','2mt-atendimento','2mt']
+}
+async function gh(...args){
+  const {stdout}=await run('gh',['api',...args],{timeout:24000,maxBuffer:12000000,
+    env:{...process.env,GH_HOST:'github.com',GH_PROMPT_DISABLED:'1'}})
+  return JSON.parse(stdout)
+}
+const metadata=`query($repo:String!){
+  repository(owner:"M4MUT399",name:$repo){
+    name isEmpty pushedAt primaryLanguage{name} defaultBranchRef{target{oid}}
+    issues(first:8,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title}}
+    pullRequests(first:8,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){
+      totalCount nodes{number title changedFiles files(first:30){nodes{path additions deletions}}}
+    }
+  }
+}`
+function clean(s,n=420){
+  return s.replace(/.*(?:password|secret|token|api[_-]?key|authorization|private key|gh[pousr]_|github_pat_|sk-[\w-]{16}|[\w-]{50,}).*/gi,'[…]').replace(/\s+/g,' ').trim().slice(0,n)
+}
+const safe=path=>!/(^|\/)(\.|node_modules\/|dist\/|vendor\/|coverage\/|build\/)|credential|secrets?|\.pem$|\.key$|password/i.test(path.replace(/^\.github\/workflows\//,''))
+export function inventory(tree){
+  const paths=tree.filter(f=>f.type==='blob'&&f.mode!=='120000'&&safe(f.path)).map(f=>f.path)
+  const tests=paths.filter(p=>/\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$/i.test(p))
+  const migrations=paths.filter(p=>/(^|\/)migrations\/.*\.(sql|py|ts|js)$/i.test(p)).sort().reverse()
+  const workflows=paths.filter(p=>/^\.github\/workflows\/.*\.ya?ml$/.test(p))
+  const docs=paths.filter(p=>/^(docs\/.*|README)\.md$/i.test(p))
+  const code=tree.filter(f=>f.size<=150000&&f.type==='blob'&&f.mode!=='120000'&&safe(f.path)).map(f=>f.path)
+  const first=rx=>code.filter(p=>rx.test(p)).sort((a,b)=>a.length-b.length)[0]
+  const layout=first(/^(app\/)?(src\/)?app\/_layout\.[jt]sx?$/)
+  const entry=layout||first(/^(app\/)?(src\/)?app\/page\.[jt]sx?$/)||first(/^(src\/)?(App|main|index)\.(tsx?|jsx?|html|py)$/)
+  const selected=[first(/^README\.md$/i),first(/^package\.json$/),first(/^[^/]+\/package\.json$/),
+    first(/^(pyproject\.toml|requirements\.txt|Cargo\.toml|go\.mod)$/),entry,
+    first(/(^|\/)(login|signin|sign-in)\.[jt]sx?$/i),first(/(^|\/)(auth|supabase)\.[jt]sx?$/i),
+    first(/^docs\/.*(architecture|arquitetura|api|overview).*\.md$/i),migrations.find(p=>code.includes(p)),
+    tests.find(p=>code.includes(p)),workflows.find(p=>code.includes(p))]
+  return {paths,tests,migrations,workflows,docs,selected:[...new Set(selected.filter(Boolean))]}
+}
+export function excerpt(path,body){
+  if(!body)return ''
+  if(path.endsWith('package.json')){
+    try{
+      const p=JSON.parse(body), deps={...p.dependencies,...p.devDependencies}
+      const top=Object.keys(deps).sort((a,b)=>Number(core(b))-Number(core(a)))
+      function core(k){return /^(expo|expo-router|react|react-native|next|typescript|@supabase\/supabase-js|react-native-purchases|jest|prisma|vitest)$/.test(k)}
+      return clean('main='+ (p.main||'—')+' | scripts: '+Object.keys(p.scripts||{}).map(k=>clean(k,40)).join(', ')+' | '+top.map(k=>clean(k+'@'+deps[k],90)).join(', '),690)
+    }catch{return ''}
+  }
+  const lines=body.split('\n')
+  const markers=lines.flatMap((l,i)=>{
+    const hits=l.match(/supabase\.auth\.\w+|createClient\(|signInWith\w+|create (?:or replace )?(?:function|table|policy) [\w.]+|\b(?:it|test|describe)\(|npm (?:run )?test/ig)
+    return hits?['L'+(i+1)+' '+hits.join(' ')]:[]
+  })
+  return clean((markers.length?markers.slice(0,7).join('\n')+' | \n':'')+lines.slice(0,30).join('\n'),520)
+}
+async function filesAt(repo,sha,paths){
+  if(!paths.length)return []
+  const fields=paths.map((p,i)=>'f'+i+':object(expression:'+JSON.stringify(sha+':'+p)+'){...on Blob{text}}')
+  const query='query($repo:String!){repository(owner:"M4MUT399",name:$repo){'+fields.join(' ')+'}}'
+  const result=await gh('graphql','-f','query='+query,'-f','repo='+repo)
+  return paths.map((path,i)=>({path,text:excerpt(path,result.data.repository['f'+i]?.text)})).filter(x=>x.text)
+}
+export function sharedPaths(prs){
+  const index=new Map()
+  for(const pr of prs)for(const file of pr.files){
+    if(!index.has(file.path))index.set(file.path,[])
+    index.get(file.path).push(pr.number)
+  }
+  return [...index].filter(([,ids])=>ids.length>1).map(([path,ids])=>({path,ids}))
+}
+export async function status(repo){
+  if(!Object.values(projects).flat().includes(repo))throw Error('Unknown repository')
+  const result=await gh('graphql','-f','query='+metadata,'-f','repo='+repo)
+  const r=result.data.repository
+  if(!r||r.name.toLowerCase()!==repo||result.errors?.length)throw Error('Repository unavailable')
+  const issues=r.issues.totalCount, prs=r.pullRequests.totalCount
+  const pulls=r.pullRequests.nodes.map(x=>({type:'PR',number:x.number,title:clean(x.title,160),
+    changed:x.changedFiles,files:(x.files?.nodes||[]).filter(f=>safe(f.path))}))
+  const items=[...pulls,...r.issues.nodes.map(x=>({type:'Issue',number:x.number,title:clean(x.title,160)}))]
+  const sha=r.defaultBranchRef?.target?.oid
+  const row={repo,sha,at:Date.now(),empty:r.isEmpty,pushed:r.pushedAt,open:issues+prs,issues,prs,
+    language:r.primaryLanguage?.name,items,overlap:sharedPaths(pulls),sources:[]}
+  if(!r.isEmpty){
+    const tree=await gh('repos/M4MUT399/'+repo+'/git/trees/'+sha+'?recursive=1')
+    row.truncated=tree.truncated
+    row.index=inventory(tree.tree)
+    row.sources=await filesAt(repo,sha,row.index.selected)
+    row.partial=row.sources.length<row.index.selected.length
+  }
+  return row
+}
+
+export function documents(rows){
+  const result=[]
+  for(const r of rows){
+    const add=(source,text,weight)=>result.push({repo:r.repo,source,text,weight})
+    if(r.error||r.empty){add('GitHub',r.error?'unavailable':'empty',12);continue}
+    const x=r.index
+    add('GitHub',[
+      r.sha.slice(0,8),new Date(r.at).toISOString(),r.language,
+      r.stale?'STALE snapshot':r.truncated?'partial tree':'filtered tree',x.paths.length+' indexed paths',
+      x.tests.length+' test/spec files',x.migrations.length+' migration files',
+      x.workflows.length+' workflow files',r.issues+' open issues',r.prs+' open PRs'
+    ].join(' · '),18)
+    for(const o of r.overlap.slice(0,4))add(o.ids.map(n=>'PR #'+n).join(', '),'shared file (not proof of conflict): '+o.path,15)
+    for(const x of r.sources){
+      const weight=/package\.json|login\.|_layout\./i.test(x.path)?14:/README|auth\.|supabase\./i.test(x.path)?11:6
+      add(x.path,x.text,weight)
+    }
+    for(const item of r.items){
+      const files=item.files?.slice(0,4).map(f=>f.path+' +'+f.additions+' -'+f.deletions).join(', ')
+      add(item.type+' #'+item.number,item.title+(files?' | '+files:''),item.files?10:8)
+    }
+  }
+  return result
+}
+function words(s){
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').match(/#\d+|[a-z0-9]{3,}/g)||[]
+}
+function score(text,terms){
+  const set=new Set(words(text))
+  return terms.reduce((sum,w)=>sum+(set.has(w)?(w.startsWith('#')?60:5):0),0)
+}
+const vectors=new Map()
+async function embed(input){
+  const response=await fetch('http://127.0.0.1:11434/api/embed',{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model:'nomic-embed-text',input,keep_alive:'0s'})
+  })
+  if(!response.ok)throw Error('No local embedding model')
+  const {embeddings}=await response.json()
+  if(embeddings?.length!==input.length)throw Error('Incomplete embeddings')
+  return embeddings
+}
+export async function retrieve(rows,question,semantic=false){
+  const terms=[...new Set(words(question))]
+  if(terms.some(w=>/^(autentic|sessao|entrar)/.test(w)))terms.push('login','auth','getsession')
+  if(terms.some(w=>w.startsWith('test')))terms.push('test','jest','spec')
+  if(terms.some(w=>w.startsWith('migra')))terms.push('migrations','sql')
+  const docs=documents(rows)
+  let mode='text'
+  if(semantic&&docs.length){
+    try{
+      const keys=docs.map(d=>'search_document: '+d.repo+' '+d.source+' '+d.text)
+      const missing=keys.filter(k=>!vectors.has(k))
+      const [q,...v]=await embed(['search_query: '+question,...missing])
+      if(vectors.size>300){const keep=new Set(keys);for(const k of vectors.keys())if(!keep.has(k))vectors.delete(k)}
+      missing.forEach((k,i)=>vectors.set(k,v[i]))
+      docs.forEach((d,i)=>{
+        const vector=vectors.get(keys[i])
+        if(vector)d.weight+=18*vector.reduce((s,x,j)=>s+x*q[j],0)
+      })
+      mode='semantic'
+    }catch{mode='fallback'}
+  }
+  for(const r of rows){
+    const matches=(r.index?.paths||[]).map(p=>[p,score(p,terms)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1])
+    if(matches.length)docs.push({repo:r.repo,source:'paths only',text:matches.slice(0,4).map(x=>x[0]).join(', '),weight:9})
+  }
+  for(const d of docs)d.rank=d.weight+score(d.source+' '+d.text,terms)
+  docs.sort((a,b)=>b.rank-a.rank)
+  const ordered=[...docs.filter(d=>d.source==='GitHub'),...docs.filter(d=>d.source!=='GitHub')]
+  let text=''
+  const refs=[]
+  for(const d of ordered){
+    const label=d.repo+'/'+d.source
+    const line='['+(refs.length+1)+'] '+label+' — '+d.text.slice(0,315)+'\n'
+    if(text.length+line.length>5800)continue
+    text+=line
+    refs.push(label)
+  }
+  return {text,refs,mode}
+}

@@ -22,6 +22,21 @@ input[type=text]{flex:1;min-width:140px;background:#090f18}input[type=checkbox]{
 .entry span{flex:1}.entry button{padding:3px 9px}a{color:#d8e7f4;text-decoration:none;justify-content:space-between}a small{display:block;margin-top:5px}
 p{color:#acbdcf;line-height:1.6}#items{margin-top:20px}
 @media(max-width:820px){nav{grid-template-columns:1fr 1fr}section{grid-template-columns:1fr}nav button{font-size:15px;padding:12px}header small{display:none}article{padding:16px}}
+.facts{background:linear-gradient(115deg,#112628,#101c28);border:1px solid #274547;margin-bottom:18px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:12px;margin:16px 0}
+.metrics div{padding:0 14px;border-left:2px solid #35766b}
+.metrics strong{display:block;font-size:26px}
+#matches a,#facts a{padding:9px 0;font-size:14px}
+#facts a{color:#89ebd6}
+#facts p{margin:6px 0;font-size:14px}
+summary{cursor:pointer;color:#79ecd2}
+#repos,#matches{max-height:420px;overflow:auto}
+#repos{padding-right:6px}
+#health{display:block;margin-top:18px;line-height:1.7}
+#thread details{margin:0 0 22px;line-height:1.6}
+button:disabled{opacity:.6;cursor:default}
+#lookup{width:100%;margin-top:14px}
+#memoryError{color:#ffcda3}
 </style>
 <main>
 <header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
@@ -29,35 +44,123 @@ p{color:#acbdcf;line-height:1.6}#items{margin-top:20px}
 <div class="row"><h1 id="headline"></h1><button class="push primary" id="brief"></button></div>
 <div role="status" id="notice"></div>
 <nav></nav>
+<article class="facts">
+<div class="row"><strong id="evidenceTitle"></strong><small class="push" id="updated"></small></div>
+<div id="facts"></div>
+<details id="browse"><summary id="searchTitle"></summary><input id="lookup" type="text" maxlength="120"><div id="matches"></div></details>
+</article>
 <section>
 <article><h2 id="project"></h2>
 <form class="row"><select id="kind"></select><input type="text" maxlength="500" required id="task"><button class="primary" id="add"></button></form>
-<div id="items"></div></article>
+<p id="memoryError" role="alert"></p><div id="items"></div></article>
 <article><h2>GitHub</h2><div id="repos"></div><small id="hint"></small></article>
 </section>
 <article style="margin-top:18px">
 <div class="row"><strong>Jarvis</strong><small>Qwen3 8B · Ollama</small><button class="push" id="clear"></button></div>
-<p id="scope"></p><button id="analyze" style="margin-bottom:16px"></button><div id="thread" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></div>
+<p id="scope"></p><button id="analyze" style="margin-bottom:16px"></button> <label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:16px"><input type="checkbox" id="semantic"><small id="semanticLabel"></small></label><div id="thread" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></div>
 <form class="row" id="chat"><input type="text" id="question" required maxlength="1500"><button class="primary" id="ask"></button></form>
 <p role="status" id="feedback"></p></article>
-<p id="privacy"></p>
+<small id="health"></small><p id="privacy"></p>
 </main>
 <script type="module">
 const $=s=>document.querySelector(s)
 const projects=await (await fetch('/projects')).json()
 let current='Revline', en=localStorage.lang==='en', stats=[], synced=''
 const t=(a,b)=>en?b:a
-const data=JSON.parse(localStorage.missions||'{}')
-for(const name of Object.keys(projects)) data[name]??=[]
+let data=Object.fromEntries(Object.keys(projects).map(p=>[p,[]]))
+let saving=false,loaded=false
+const headers={'X-Jarvis':'1','Content-Type':'application/json'}
+async function save(action,fields={}){
+  if(saving)return
+  saving=true
+  $('#add').disabled=true
+  try{
+    const res=await fetch('/notes',{method:'POST',headers,body:JSON.stringify({action,project:current,...fields})})
+    if(!res.ok)throw Error()
+    data=await res.json()
+    loaded=true
+    $('#memoryError').textContent=''
+    return true
+  }catch{
+    $('#memoryError').textContent=t('Não foi possível salvar. Recarregue para verificar o banco local.','Unable to save. Reload to check the local database.')
+  }finally{
+    saving=false
+    $('#add').disabled=!loaded
+    render()
+  }
+}
 function node(tag,value,parent){
   const el=document.createElement(tag)
   el.textContent=value
   parent.append(el)
   return el
 }
-function save(){
-  localStorage.missions=JSON.stringify(data)
-  render()
+function sourceLink(parent,r,path,title){
+  const link=node('a',title||path,parent)
+  link.href='https://github.com/M4MUT399/'+r.repo+'/blob/'+r.sha+'/'+path.split('/').map(encodeURIComponent).join('/')
+  link.target='_blank'
+  link.rel='noopener'
+}
+function activeRows(){
+  return stats.filter(r=>projects[current].includes(r.repo)&&r.index)
+}
+function search(){
+  const list=$('#matches')
+  list.replaceChildren()
+  const q=$('#lookup').value.toLowerCase().trim()
+  let n=0
+  for(const r of activeRows()){
+    for(const path of r.index.paths){
+      if(!path.toLowerCase().includes(q))continue
+      if(++n<=30)sourceLink(list,r,path,r.repo+'/'+path)
+    }
+  }
+  node('p',Math.min(n,30)+' / '+n,list)
+}
+$('#lookup').oninput=search
+function facts(){
+  const rows=activeRows()
+  const host=$('#facts')
+  host.replaceChildren()
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.4'
+  $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
+  $('#browse').hidden=!rows.length
+  $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
+  $('#lookup').placeholder=t('Filtrar por caminho ou nome','Filter by path or name')
+  $('#lookup').ariaLabel=$('#lookup').placeholder
+  if(!rows.length){
+    $('#matches').replaceChildren()
+    node('p',t('Clique em Atualizar GitHub para consultar a estrutura e os PRs.','Refresh GitHub to check files and PRs.'),host)
+    return
+  }
+  const counts=node('div','',host)
+  counts.className='metrics'
+  for(const [key,label] of [['paths',t('Arquivos','Files')],['tests',t('Arquivos de teste','Test files')],['migrations',t('Migrações','Migrations')],['workflows','GitHub Actions'],['prs','PRs']]){
+    const cell=node('div','',counts)
+    node('strong',rows.reduce((sum,r)=>sum+(key==='prs'?r.prs:r.index[key].length),0),cell)
+    node('small',label,cell)
+  }
+  node('p',t('Contagem por nome de arquivo. Zero significa que o índice não encontrou correspondências. Testes e migrações não foram executados.','Counts use filename patterns. Zero means no indexed matches. Tests and migrations were not run.'),host)
+  for(const r of rows){
+    if(r.stale||r.truncated||r.partial)node('p',r.repo+t(' · Dados parciais ou em cache. Confira as fontes.',' · Partial or cached data. Check sources.'),host)
+    const manifest=r.sources.find(x=>x.path.endsWith('package.json'))
+    if(manifest)node('p',r.repo+' · '+manifest.text.split(' | ')[0],host)
+    for(const s of r.sources.filter(x=>/supabase\.auth\.|_layout\.|login\./i.test(x.text+' '+x.path))){
+      const signals=[...new Set(s.text.match(/supabase\.auth\.\w+/g)||[])]
+      sourceLink(host,r,s.path,r.repo+'/'+s.path+(signals.length?' · '+signals.slice(0,3).join(', '):'')+' ↗')
+    }
+    for(const o of r.overlap.slice(0,4)){
+      node('p',r.repo+' · '+o.path+t(' alterado em ',' changed in ')+o.ids.map(i=>'PR #'+i).join(', ')+t(' · revisar sobreposição',' · review overlap'),host)
+    }
+  }
+  search()
+}
+async function health(){
+  try{
+    const res=await (await fetch('/health',{headers})).json()
+    const gb=x=>(x/1073741824).toFixed(1)+' GiB'
+    $('#health').textContent=[t('Carga média (1 min) ','Load (1 min) ')+res.load.toFixed(2),t('RAM livre ','Free RAM ')+gb(res.free)+' / '+gb(res.ram),t('Disco livre ','Free disk ')+gb(res.disk),res.models?'Ollama · '+(res.models.join(', ')||'—'):t('Ollama indisponível','Ollama offline')].join('  ·  ')
+  }catch{$('#health').textContent=t('Servidor indisponível','Server unavailable')}
 }
 let pending=false, request=0
 function chatLabels(){
@@ -71,7 +174,7 @@ function chatLabels(){
   $('#clear').textContent=t('Limpar conversa','Clear chat')
   for(const el of document.querySelectorAll('#chat input,#ask,#clear,nav button'))el.disabled=pending
 }
-async function chat(action){
+async function chat(action,analysis=false){
   const id=++request
   const question=$('#question').value.trim()
   if(action==='ask'&&!question)return
@@ -83,10 +186,9 @@ async function chat(action){
   pending=action!=='history'
   chatLabels()
   $('#feedback').textContent=action==='ask'?t('Gerando resposta no Mac…','Generating on Mac…'):''
-  const context=data[current].slice(0,10).map(m=>(m.note?'Decision':m.done?'Done':'Task')+' · '+m.text).join('\n').slice(0,1800)
   try{
     const res=await fetch('/chat',{method:'POST',headers:{'X-Jarvis':'1','Content-Type':'application/json'},
-      body:JSON.stringify({action,project:current,question,context,en})})
+      body:JSON.stringify({action,project:current,question,analysis,semantic:$("#semantic").checked,en})})
     if(!res.ok)throw Error(res.status)
     const rows=await res.json()
     if(id!==request)return
@@ -94,12 +196,20 @@ async function chat(action){
     for(const row of rows){
       node('small',row.question,thread).style.color='#79ecd2'
       node('p',row.answer,thread)
+      if(row.refs){
+        const refs=JSON.parse(row.refs)
+        const d=node('details','',thread)
+        const mode=row.mode==='semantic'?t('semântica','semantic'):row.mode==='fallback'?t('texto · embeddings indisponíveis','text · embeddings unavailable'):t('texto','text')
+        node('summary',refs.length+t(' fontes enviadas · ',' sources sent · ')+mode,d)
+        refs.forEach((label,i)=>node('small','['+(i+1)+'] '+label+'\n',d))
+      }
     }
     thread.scrollTop=thread.scrollHeight
     $('#question').value=''
     $('#feedback').textContent=''
   }catch(e){
-    if(id===request)$('#feedback').textContent=e.message==='424'?'ollama pull qwen3:8b':
+    if(id===request)$('#feedback').textContent=e.message==='422'?t('Sugestões sem referências válidas. Confira as fontes e tente novamente.','Invalid references. Check sources and retry.'):
+      e.message==='424'?'ollama pull qwen3:8b':
       e.message==='502'?t('Sem resposta. Verifique o Ollama com ollama list.','No reply. Check Ollama with ollama list.'):
       t('Chat indisponível. Tente novamente.','Chat unavailable. Try again.')
   }finally{
@@ -107,9 +217,12 @@ async function chat(action){
   }
 }
 $('#analyze').onclick=()=>{
-  if($('#question').value.trim())return $('#question').focus()
-  $('#question').value=t('Com base nas amostras do GitHub, resuma tecnologias e pendências. Cite as fontes, indique lacunas e proponha três prioridades para a semana.','Using GitHub samples, summarize technologies and open work. Cite sources, flag gaps and propose three priorities for the week.')
-  chat('ask')
+  if($('#question').value.trim()){
+    $('#feedback').textContent=t('Envie ou remova a pergunta antes da análise.','Send or clear your question before analyzing.')
+    return $('#question').focus()
+  }
+  $('#question').value=t('Sugira três revisões para a semana com base nas fontes do GitHub.','Suggest three reviews for the week based on GitHub evidence.')
+  chat('ask',true)
 }
 $('#chat').onsubmit=e=>{e.preventDefault();chat('ask')}
 $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat history for ')+current+'?'))chat('clear')}
@@ -131,8 +244,10 @@ function render(){
     b.setAttribute('aria-pressed',current===name)
     const count=data[name].filter(m=>!m.note&&!m.done).length
     node('small',count+t(count===1?' pendente':' pendentes',' pending')+' · '+rs.length+' repo'+(rs.length>1?'s':''),b)
-    b.onclick=()=>{current=name;chat("history");$('#task').value='';render()}
+    b.onclick=()=>{current=name;$('#lookup').value='';$('#browse').open=false;chat("history");$('#task').value='';render()}
   }
+  facts()
+  $('#semanticLabel').textContent=t('Busca semântica opcional · nomic-embed-text','Optional semantic search · nomic-embed-text')
   $('#project').textContent=current+' / '+t('Missões e decisões','Missions & decisions')
   const labels=[t('Missão','Mission'),t('Decisão','Decision')]
   const kind=$('#kind')
@@ -154,13 +269,13 @@ function render(){
       box.type='checkbox'
       box.checked=m.done
       box.ariaLabel=m.text
-      box.onchange=()=>{m.done=box.checked;save()}
+      box.disabled=saving;box.onchange=()=>save('toggle',{id:m.id,done:box.checked})
     }
     const span=node('span',m.text,row)
     if(m.done)span.style.textDecoration='line-through'
     const del=node('button','×',row)
     del.ariaLabel=t('Excluir','Delete')
-    del.onclick=()=>{if(confirm(t('Excluir registro?','Delete entry?'))){data[current]=data[current].filter(x=>x!==m);save()}}
+    del.onclick=()=>{if(confirm(t('Excluir registro?','Delete entry?'))){save('delete',{id:m.id})}}
   }
   $('#repos').replaceChildren()
   for(const repo of projects[current]){
@@ -181,34 +296,34 @@ function render(){
     if(!r.sources.length&&!r.empty)node('p',t('Sem amostras nos caminhos consultados.','No samples at checked paths.'),d)
     for(const x of [...r.items,...r.sources]){
       const link=node('a',x.path||x.type+' #'+x.number+' · '+x.title,d)
-      link.href=a.href+(x.path?'/blob/HEAD/'+x.path:'/issues/'+x.number)
+      link.href=a.href+(x.path?'/blob/'+r.sha+'/'+x.path.split('/').map(encodeURIComponent).join('/'):(x.type==='PR'?'/pull/':'/issues/')+x.number)
+      if(x.files)node('p',x.files.length+'/'+x.changed+' · '+x.files.map(f=>f.path+' +'+f.additions+' −'+f.deletions).join(' · '),d)
       link.target='_blank'
       link.rel='noopener'
       if(x.path)node('p',x.text,d)
     }
   }
-  $('#hint').textContent=stats.length?t('Itens abertos e último push (UTC). Consulta às ','Open items and last push (UTC). Checked at ')+synced:t('Atualize para consultar os repositórios via GitHub CLI.','Refresh to check repositories via GitHub CLI.')
-  $('#notice').textContent=stats.some(x=>x.error)?t('Acesso incompleto. Confira gh auth status e as permissões.','Incomplete access. Check gh auth status and permissions.'):''
+  $('#hint').textContent=stats.length?t('Itens abertos e último push (UTC). Última consulta bem-sucedida no painel · ','Open items and last push (UTC). Latest successful dashboard query · ')+synced:t('Atualize para consultar os repositórios via GitHub CLI.','Refresh to check repositories via GitHub CLI.')
+  $('#notice').textContent=stats.some(x=>x.error||x.stale)?t('Acesso incompleto. Confira gh auth status e as permissões.','Incomplete access. Check gh auth status and permissions.'):''
   chatLabels()
-  $('#privacy').textContent=t('Missões e decisões salvas só neste navegador. Baixe o resumo antes de limpar os dados. As missões são manuais.','Missions and decisions saved only in this browser. Download the brief before clearing data. Missions are manual.')
+  $('#privacy').textContent=t('Memória SQLite neste Mac · Missões manuais. O chat usa amostras parciais. Confira cada sugestão antes de agir.','SQLite storage on this Mac · Manual missions. The chat uses partial samples. Check suggestions before acting.')
 }
-$('form').onsubmit=e=>{
+$('form').onsubmit=async e=>{
   e.preventDefault()
   const text=$('#task').value.trim()
   if(!text)return
-  data[current].unshift({text,note:$('#kind').selectedIndex===1,done:false})
-  $('#task').value=''
-  save()
+  const project=current
+  if(await save('add',{text,note:$('#kind').selectedIndex===1})&&current===project&&$('#task').value.trim()===text)$('#task').value=''
 }
-$('#lang').onclick=()=>{en=!en;localStorage.lang=en?'en':'pt';render()}
+$('#lang').onclick=()=>{en=!en;localStorage.lang=en?'en':'pt';render();health()}
 $('#sync').onclick=async()=>{
   $('#sync').disabled=true;chatLabels()
-  $('#notice').textContent=t('Consultando…','Checking…')
+  $('#notice').textContent=t('Indexando oito repositórios…','Indexing eight repositories…')
   try{
     const res=await fetch('/sync',{headers:{'X-Jarvis':'1'}})
     if(!res.ok)throw Error()
     stats=await res.json()
-    synced=new Date().toLocaleString()
+    synced=stats.some(r=>r.at)?new Date(Math.max(...stats.map(r=>r.at||0))).toLocaleString():'—'
     render()
   }catch{$('#notice').textContent=t('Falha de conexão','Connection failed')}
   finally{$('#sync').disabled=false;chatLabels()}
@@ -228,6 +343,15 @@ try{
   const cache=await (await fetch('/snapshot',{headers:{'X-Jarvis':'1'}})).json()
   if(cache.rows?.length){stats=cache.rows;synced=new Date(cache.at).toLocaleString()}
 }catch{}
-render()
+let legacy={}
+try{legacy=JSON.parse(localStorage.missions||'{}')}catch{$('#notice').textContent='localStorage · JSON inválido'}
+if(await save('import',{legacy}) && localStorage.missions && Object.keys(legacy).length){
+  try{
+    localStorage.setItem('missions-v03-backup',localStorage.missions)
+    localStorage.removeItem('missions')
+  }catch{}
+}
+health()
+setInterval(health,60000)
 chat('history')
 </script></html>
