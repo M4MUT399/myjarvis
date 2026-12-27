@@ -1,3 +1,4 @@
+import {audit,auditLog} from './audit.mjs'
 import {daily} from './daily.mjs'
 import {inspect,config} from './services.mjs'
 import {createServer} from 'node:http'
@@ -11,10 +12,27 @@ import {generateLocal,rules} from './agents.mjs'
 import {agentStatus,createQueue} from './missions.mjs'
 
 process.umask(0o077)
-const modules=new Map(['panel.js','reader.js','sources.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
+const modules=new Map(['panel.js','reader.js','sources.js','audits.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const dir=homedir()+'/.myjarvis'
 const memory=openMemory(dir)
+const audits=auditLog(memory.db)
+const running=new Set()
+const connection=project=>config(dir)?.[project]?.supabase
+function overview(){
+  const settings=config(dir)
+  return Object.entries(projects).map(([project,repos])=>{
+    const c=settings?.[project]?.supabase
+    const latest=audits.history(project,c)[0]
+    const indexed=snapshot.filter(r=>repos.includes(r.repo)&&!r.error&&!r.stale)
+    const current=indexed.find(r=>r.repo===c?.repo)
+    return {project,total:repos.length,indexed:indexed.length,partial:indexed.some(r=>r.truncated||r.partial),
+      oldest:indexed.length?Math.min(...indexed.map(r=>r.at)):null,configured:!!c,invalid:settings===null,
+      audit:latest?{id:latest.id,at:latest.at,current:latest.sha===current?.sha,
+        partial:latest.partial,stats:latest.stats,filesOnly:latest.filesOnly.length,historyOnly:latest.historyOnly.length,
+        changed:Object.values(latest.delta||{}).some(n=>n!==0)}:null}
+  })
+}
 const repositories=Object.values(projects).flat()
 let snapshot=repositories.map(memory.cached).filter(Boolean)
 let refresh,busy=false,queue,checks
@@ -98,6 +116,25 @@ async function post(req,send){
     if(input.length>(req.url==='/notes'?6000000:16000))return send({},413)
   }
   const data=JSON.parse(input)
+  if(req.url==='/audit'&&Object.hasOwn(projects,data.project)){
+    const {project,action}=data
+    const c=connection(project)
+    const history=()=>send({overview:overview(),history:audits.history(project,connection(project))})
+    if(action==='history')return history()
+    if(action!=='run')return send({},400)
+    if(!c)return send({error:'config'},409)
+    if(running.has(project))return send({error:'busy'},409)
+    running.add(project)
+    try{
+      const value=await audit(project,c,snapshot)
+      const active=connection(project)
+      if(active?.ref!==c.ref||active.repo!==c.repo||active.token!==c.token)throw Error('config')
+      audits.save(value,c)
+      return history()
+    }catch(err){
+      return send({error:['snapshot','github','config'].includes(err.message)?err.message:'service'},409)
+    }finally{running.delete(project)}
+  }
   if(req.url==='/services'&&Object.hasOwn(projects,data.project))return send(await inspect(data.project,snapshot,config(dir)))
   if(req.url==='/source'&&Object.hasOwn(projects,data.project)){
     try{return send(await readSource(snapshot.filter(r=>projects[data.project].includes(r.repo)),data.focus))}
@@ -106,7 +143,7 @@ async function post(req,send){
   if(req.url==='/missions'){
     try{return send(await queue.request(data))}
     catch(error){
-      const code=['full','expired','consent','snapshot','source','pending','outdated','noPatch','patch','range','unavailable'].includes(error.message)?error.message:'invalid'
+      const code=['full','expired','consent','snapshot','source','pending','outdated','noPatch','patch','range','unavailable','audit'].includes(error.message)?error.message:'invalid'
       return send({error:code},400)
     }
   }
@@ -141,7 +178,10 @@ createServer(async(req,res)=>{
     return send(rows.filter(r=>date.format(r.created)===date.format(now)))
   }
   if(req.url==='/daily'&&req.headers['x-jarvis']==='1')return send(daily(memory.db,snapshot))
-  if(req.url==='/report'&&req.headers['x-jarvis']==='1')return send(report(memory.db,snapshot))
+  if(req.url==='/report'&&req.headers['x-jarvis']==='1'){
+    const projectsStatus=overview()
+    return send(report(memory.db,snapshot).map(row=>({...row,health:projectsStatus.find(p=>p.project===row.project)})))
+  }
   if(modules.has(req.url)){
     res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'})
     return res.end(modules.get(req.url))
@@ -159,6 +199,6 @@ createServer(async(req,res)=>{
   if(req.url==='/health' && req.headers['x-jarvis']==='1')return send(await health())
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
-  queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy)
-  console.log('MyJarvis 0.7 → http://127.0.0.1:4310')
+  queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id))
+  console.log('MyJarvis 0.8 → http://127.0.0.1:4310')
 })

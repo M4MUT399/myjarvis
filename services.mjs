@@ -13,7 +13,7 @@ export function config(dir){
 
 // No browser-supplied SQL, targets or credentials. The result never enters an agent prompt.
 const schemaQuery="select table_type, count(*)::int as total from information_schema.tables where table_schema = 'public' group by table_type"
-async function request(fetcher,url,token,query){
+export async function request(fetcher,url,token,query){
   if(typeof token!=='string'||!token.trim())throw Error('config')
   const options={headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(12000)}
   if(query){
@@ -25,7 +25,7 @@ async function request(fetcher,url,token,query){
   if(!response.ok)throw Error('service')
   return response.json()
 }
-async function database(c,project,snapshot,fetcher){
+export async function database(c,project,snapshot,fetcher){
   if(!/^[a-z]{20}$/.test(c.ref)||!projects[project].includes(c.repo))throw Error('config')
   const url='https://api.supabase.com/v1/projects/'+c.ref+'/database/'
   const history=await request(fetcher,url+'migrations',c.token)

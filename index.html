@@ -111,6 +111,21 @@ tbody tr:nth-child(odd),tr:nth-child(odd) td{background:#152433}
 #serviceResults{max-height:350px;overflow:auto}
 #serviceResults h3{font-size:16px;margin:18px 0 6px}
 #serviceResults p{margin:6px 0;font-size:14px}
+#auditPanel{margin-bottom:18px;background:linear-gradient(115deg,#122724,#101b29);border-color:#274547;overflow-wrap:anywhere}
+#auditPanel p{font-size:14px;margin:8px 0}
+#auditPanel details{margin-top:14px}
+#auditPanel select{max-width:100%;font-size:13px}
+#auditPanel summary{font-weight:600}
+#auditPanel a{font-size:14px;padding:9px 0;color:#93e6d6}
+#auditPanel .metrics{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+#auditNotice,#auditPanel .caution{color:#ffd090}
+.auditFiles{max-height:390px;overflow:auto}
+.auditFiles td,.auditFiles th{min-width:94px}
+.auditFiles td:last-child{min-width:240px}
+nav .dbState{margin-top:7px;color:#99dacd;font-size:12px;line-height:1.4}
+nav .dbState.check{color:#ffd090}
+#auditPanel [type=search]{width:100%;margin:12px 0}
+#shareAudit[hidden]{display:none}
 </style>
 <main>
 <header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
@@ -118,6 +133,12 @@ tbody tr:nth-child(odd),tr:nth-child(odd) td{background:#152433}
 <div class="row"><h1 id="headline"></h1><button class="push" id="daily"></button><button id="report"></button><button class="primary" id="brief"></button></div>
 <div role="status" id="notice"></div>
 <nav></nav>
+<article id="auditPanel">
+<div class="row"><strong id="auditTitle"></strong><small id="auditStamp"></small>
+<button id="auditRun" class="push"></button></div>
+<p id="auditHint"></p><div id="auditNotice" role="status"></div>
+<div id="auditOutput"></div>
+</article>
 <article id="center">
 <div class="row"><strong id="agentHeading"></strong><button class="push" id="checkAgents"></button></div>
 <small id="access"></small>
@@ -131,6 +152,7 @@ tbody tr:nth-child(odd),tr:nth-child(odd) td{background:#152433}
 <label><input type="checkbox" id="attach"> <span id="attachLabel"></span></label>
 <button id="browseSource"></button>
 <label><input type="checkbox" id="useMemory"> <span id="memoryLabel"></span></label>
+<label id="shareAudit" hidden><input type="checkbox" id="useAudit"> <span id="auditLabel"></span></label>
 <select id="patch" hidden></select>
 <select id="priority"><option value="0">Normal</option><option value="1"></option></select>
 <button class="primary push" id="review"></button>
@@ -249,7 +271,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.7'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.8'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -366,7 +388,7 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#local').textContent=t('Espaço local · 0.7','Local workspace · 0.7')
+  $('#local').textContent=t('Espaço local · 0.8','Local workspace · 0.8')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')

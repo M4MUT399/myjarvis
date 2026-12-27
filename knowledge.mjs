@@ -7,7 +7,7 @@ export const projects={
   Revline:['revline','revline-legal'], Goxl:['go-xl'],
   'My Harborly':['harborly'], '2MT':['2mt-commerce','2mt-sistema','2mt-atendimento','2mt']
 }
-async function gh(...args){
+export async function gh(...args){
   const {stdout}=await run('gh',['api',...args],{timeout:24000,maxBuffer:12000000,
     env:{...process.env,GH_HOST:'github.com',GH_PROMPT_DISABLED:'1'}})
   return JSON.parse(stdout)

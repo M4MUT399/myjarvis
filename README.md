@@ -1,8 +1,8 @@
-# MyJarvis · 0.7
+# MyJarvis · 0.8
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
 
-## Atualizar das versões 0.3 a 0.6
+## Atualizar das versões 0.3 a 0.7
 
 Se quiser uma cópia legível das missões, clique em **Baixar resumo**. Aguarde a fila terminar. Pare o servidor manual com Control+C e rode no Terminal do Mac Mini.
 
@@ -14,9 +14,31 @@ git pull --ff-only && node server.mjs
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 0.7 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 0.8 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
-## Conferir uma fonte na versão 0.7
+## Auditoria do banco · 0.8
+
+1. Se já conectou o Supabase ao projeto, mantenha a configuração existente. O token precisa de **Database** e **Migrations**, ambos **Read only**, para esse projeto. Confira a validade antes da consulta. O MyJarvis não pede permissões de escrita. A conexão continua opcional.
+2. Clique em **Atualizar GitHub** e confira os avisos de coleta. Escolha o projeto e clique em **Executar auditoria**. A consulta usa o último índice da branch padrão. O botão **Consultar serviços** continua disponível como leitura rápida separada.
+3. Abra **Comparar migrações e funções** e filtre por versão ou função, por exemplo `191` ou `mask_route_points`. Os links abrem o arquivo no commit pesquisado. Confira no seletor de histórico qual auditoria está vendo.
+4. Em **Políticas e permissões**, confira o total de tabelas com RLS, políticas, views e permissões diretas do esquema public. A partir da segunda leitura com métricas, a coluna de variação mostra diferenças em relação à última leitura disponível. A contagem dos grants cobre apenas permissões explícitas nas tabelas e views para anon, authenticated e service_role. Não inclui permissões herdadas ou via PUBLIC, nem comprova o acesso efetivo. Duas políticas diferentes podem ter o mesmo total.
+5. Os quatro cartões e o relatório executivo mostram o estado das coletas locais. Confira datas e avisos. Uma consulta de mais de 24 horas ou com commit diferente pede atualização. Não há varredura periódica em segundo plano.
+
+### Interpretar os resultados
+
+- **Igual** significa que a assinatura reconhecida corresponde e o texto do corpo registrado no catálogo tem o mesmo SHA-256 do corpo no arquivo. Só o conteúdo entre os delimitadores é comparado. A comparação não cobre permissões, dono, search_path, gatilhos, dados, resultado da função ou comportamento no aplicativo.
+- **Diferente** inclui mudanças em comentários e espaços. **Sem confirmação** inclui funções não localizadas, assinaturas ambíguas e metadados indisponíveis. **Anterior** identifica uma versão mais antiga da mesma assinatura nos arquivos lidos.
+- Uma versão sem registro com um ou mais corpos iguais é evidência parcial de alterações presentes. Não demonstra execução da migração completa. Não reaplique arquivos nem repare o histórico automaticamente. Os dois lados da comparação podem refletir momentos diferentes.
+- A análise considera os arquivos SQL numerados em supabase/migrations do repositório configurado, em ordem decrescente de versão. Não incorpora branches de PRs abertos. Lê até 300 arquivos elegíveis de até 256.000 bytes, com orçamento total de 12 MB. Usa os identificadores do índice e verifica o conteúdo recebido. Arquivos omitidos, limites e falhas parciais aparecem nos contadores.
+- O leitor reconhece um subconjunto de CREATE FUNCTION e CREATE OR REPLACE FUNCTION com esquema public ou interno, tipos comuns e corpo delimitado por cifrões. Não simula a sequência SQL. Outros formatos, SQL dinâmico, ALTER, DROP, renomeações e comentários complexos exigem conferência. Uma versão posterior não reconhecida pode tornar a comparação desatualizada. O MyJarvis nunca executa o SQL dos arquivos.
+
+### Histórico e compartilhamento
+
+O servidor consulta metadados por SQL fixo no endpoint de leitura da Management API e lê o histórico de migrações. A tabela local de auditorias mantém até 12 resultados por combinação de projeto, repositório e referência de banco. Os resultados incluem horários, commit, caminhos, nomes de funções, assinaturas, estados e contagens. A tabela não guarda tokens, corpos de função, hashes de corpo nem linhas de usuários. Os backups e os textos de missões aprovadas têm retenção separada. Ao remover uma conexão, o histórico correspondente deixa de aparecer na interface e permanece no banco local.
+
+O resumo é opcional. Na Central, selecione **Incluir resumo da auditoria** em uma nova missão para incluir apenas data, commit, contagens e números de versão. Indicadores D1 a D4 identificam o resumo na prévia. Verifique os destinos antes de autorizar. Os resumos incluídos podem reaparecer em consensos e revisões do texto aprovado. Mudar de projeto ou de resultado desmarca a opção. Consultar GitHub e anexar fontes de código são escolhas independentes.
+
+## Conferir uma fonte na versão 0.8
 
 1. Clique em **Atualizar GitHub**. O índice anterior e as missões antigas são preservados até a nova coleta. Aguarde o fim da fila antes de reiniciar para evitar interrupções.
 2. Em **Revline → Central de agentes → Consultar fontes**, procure `#144` para ler a descrição filtrada do PR integrado. Para conferir o SQL, volte à lista, busque `191_mascara` e selecione o arquivo. No commit `b0b19b23`, as linhas 314 a 321 mostram a configuração de `mask_route_points`. Confira a numeração na versão atual.
@@ -40,7 +62,7 @@ No Mac, rode `cd ~/myjarvis && node connect.mjs` para configurar uma conexão po
 - **Supabase** exige o repositório com as migrações, o Project Ref e um token da Management API com leitura de banco restrita ao projeto. Não use a senha do banco nem chaves de aplicativo. O painel consulta o histórico de migrações e envia uma consulta fixa ao endpoint de leitura para contar tabelas e views visíveis no esquema public. A comparação por número usa arquivos SQL em supabase/migrations da branch padrão. Uma divergência pede conferência manual. Histórico e nomes de arquivo não demonstram a definição efetiva de funções nem autorizam reaplicação.
 - **Vercel** exige Project ID, Team ID para projetos de equipe e token de acesso com permissão para listar deployments. O painel consulta até cinco resultados. READY indica build pronto. A promoção e o tráfego em produção precisam de confirmação separada.
 
-O assistente grava tokens em texto local em `~/.myjarvis/services.json`, modo 600, fora do SQLite. Proteja o Mac e as cópias dessa pasta. O servidor rejeita arquivos com proprietário diferente, links simbólicos ou acesso de grupo ou terceiros. A conexão do ChatGPT não transfere credenciais para o Mac. Em **Evidências → Supabase · Vercel → Consultar serviços**, veja o resultado da consulta manual. Resultados e credenciais ficam fora das solicitações dos agentes. A aplicação não possui operação de escrita nesses serviços.
+O assistente grava tokens em texto local em `~/.myjarvis/services.json`, modo 600, fora do SQLite. Proteja o Mac e as cópias dessa pasta. O servidor rejeita arquivos com proprietário diferente, links simbólicos ou acesso de grupo ou terceiros. A conexão do ChatGPT não transfere credenciais para o Mac. Em **Evidências → Supabase · Vercel → Consultar serviços**, veja o resultado da consulta manual. A consulta rápida e as credenciais ficam fora das solicitações dos agentes. O resumo da auditoria tem controle próprio na Central. A aplicação não possui operação de escrita nesses serviços.
 
 ## Consenso executivo · 0.7
 

@@ -1,3 +1,4 @@
+import {healthLabel} from './audits.js'
 // Render the Markdown subset used in reports. Model text never becomes HTML.
 function add(host,tag,text=''){
   const el=document.createElement(tag)
@@ -158,6 +159,11 @@ export function reader(t,save){
       const card=add(body,'section')
       card.className='reportProject'
       add(card,'h3',r.project)
+      if(r.health){
+        const a=r.health.audit
+        add(card,'p',healthLabel(r.health,t)+(a?' · #'+a.id+' · '+new Date(a.at).toLocaleString():''))
+        if(a)add(card,'small',a.stats.same+t(' corpos iguais · ',' matching bodies · ')+a.stats.different+t(' diferentes · ',' different · ')+a.stats.unknown+t(' sem confirmação',' unconfirmed')+(a.partial?t(' · parcial',' · partial'):''))
+      }
       const info=[r.pending+t(' pendentes',' pending'),r.indexed+'/'+r.expected+t(' repositórios',' repositories'),
         r.indexed?r.prs+' PRs':t('Sem índice','Not indexed')]
       if(r.oldest)info.push(t('Consulta mais antiga ','Oldest snapshot ')+new Date(r.oldest).toLocaleString())

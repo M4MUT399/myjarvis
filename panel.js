@@ -1,11 +1,14 @@
+import {audits} from './audits.js'
 import {sources} from './sources.js'
 export function mount({node,t,headers,view}){
   const $=s=>document.querySelector(s)
+  const audit=audits(node,t,headers)
   const library=sources(node,t,headers)
   const titles={qwen:'Qwen3 8B',codex:'Codex',claude:'Claude Code'}
   const vendors={qwen:'Ollama',codex:'OpenAI',claude:'Anthropic'}
   let project,lang,health={},draft,before,back=[],last='',seq=0
   const words=()=>({
+    audit:t('Atualize o painel e escolha a auditoria novamente.','Reload and choose the audit again.'),
     select:t('Escolha um anexo em Consultar fontes primeiro.','Select an attachment in Browse sources first.'),
     range:t('Reduza o intervalo em Consultar fontes. Limite de 3.600 caracteres com Qwen e 36.000 sem ele.','Reduce the range in Browse sources. Limit 3,600 characters with Qwen or 36,000 without it.'),
     unavailable:t('Fonte indisponível. Atualize o GitHub.','Source unavailable. Refresh GitHub.'),
@@ -177,7 +180,7 @@ export function mount({node,t,headers,view}){
       return
     }
     const patch=$('#attach').checked&&$('#patch').value?JSON.parse($('#patch').value):undefined
-    await preview({task,agents,en:lang,sources:$('#attach').checked,priority:Number($('#priority').value),patch,focus:library.get(),memory:$('#useMemory').checked},$('#review'))
+    await preview({task,agents,auditId:audit.id(),en:lang,sources:$('#attach').checked,priority:Number($('#priority').value),patch,focus:library.get(),memory:$('#useMemory').checked},$('#review'))
   }
   async function preview(params,button){
     const original=button.textContent
@@ -193,6 +196,7 @@ export function mount({node,t,headers,view}){
       $('#dest').textContent=[project,...agents.map(n=>titles[n]+' · '+vendors[n])].join('  /  ')
       $('#previewText').textContent=next.prompt
       $('#warning').textContent=(next.kind?t('Inclui respostas anteriores e a entrada original, possivelmente abreviadas. ','Includes previous answers and original input, possibly shortened. '):'')+t('Confira dados privados. A prévia expira em 5 minutos.','Check for private data. Preview expires in 5 minutes.')
+      if(next.prompt.includes('[D1] '))$('#warning').textContent+=t(' Contém um resumo da auditoria do banco.',' Contains a database audit summary.')
       $('#consent').checked=false
       $('#consentRow').hidden=!external.length
       $('#consentText').textContent=t('Autorizo o envio deste texto a ','I authorize sending this text to ')+external.map(n=>vendors[n]).join(' + ')+t('. Pode consumir minha cota.','. This may use my quota.')
@@ -211,7 +215,7 @@ export function mount({node,t,headers,view}){
     $('#confirm').disabled=true
     try{
       await api('approve',{token,external:$('#consent').checked})
-      if(!kind){$('#missionText').value='';library.reset();$('#useMemory').checked=false}
+      if(!kind){$('#missionText').value='';library.reset();audit.reset();$('#useMemory').checked=false}
       resetPage()
       $('#historyTitle').scrollIntoView({block:'center'})
     }catch(e){showError(e)}finally{$('#preview').close()}
@@ -278,6 +282,7 @@ export function mount({node,t,headers,view}){
   setInterval(()=>{if(!document.hidden)check()},120000)
   return (p,en,rows)=>{
     library.update(p,rows)
+    audit.update(p,en,rows)
     serviceId++
     $('#inspect').disabled=false
     $('#serviceResults').replaceChildren()

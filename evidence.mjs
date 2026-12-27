@@ -53,13 +53,13 @@ export function sourceText(source,selection,limit){
 export function citations(prompt,answer,projectRepos){
   const supplied=new Map()
   for(const line of prompt.split('\n')){
-    const m=line.match(/^\[([GRF]?\d+)\] ([\w-]+)\/(.+)$/)
+    const m=line.match(/^\[([GRFD]?\d+)\] ([\w-]+)\/(.+)$/)
     if(m&&projectRepos.includes(m[2])&&!supplied.has(m[1]))supplied.set(m[1],line.slice(0,260))
   }
   const ids=new Set()
-  for(const [,list] of answer.matchAll(/\[([GRF]?\d+(?:\s*[,–-]\s*[GRF]?\d+)*)\]/g)){
+  for(const [,list] of answer.matchAll(/\[([GRFD]?\d+(?:\s*[,–-]\s*[GRFD]?\d+)*)\]/g)){
     for(const part of list.split(/\s*,\s*/)){
-      const [,prefix,a,end,b]=part.match(/^([GRF]?)(\d+)(?:\s*[–-]\s*([GRF]?)(\d+))?$/)
+      const [,prefix,a,end,b]=part.match(/^([GRFD]?)(\d+)(?:\s*[–-]\s*([GRFD]?)(\d+))?$/)
       ids.add(prefix+a)
       if(b){
         if(Number.isSafeInteger(+a)&&Number.isSafeInteger(+b)&&(!end||end===prefix)&&+b-Number(a)<=100)for(let i=Number(a)+1;i<Number(b);i++)ids.add(prefix+i)
