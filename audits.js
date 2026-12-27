@@ -13,7 +13,7 @@ export function healthLabel(r,t){
   if(a.filesOnly+a.historyOnly)return (a.filesOnly+a.historyOnly)+t(' versões a conferir',' versions to check')
   return a.partial?t('Auditoria parcial','Partial audit'):t('Comparação atual','Current comparison')
 }
-export function audits(node,t,headers){
+export function audits(node,t,headers,board){
   let project,language,seq=0,selected,overview=[],revision
   const button=by('auditRun'),notice=by('auditNotice'),output=by('auditOutput')
   const reset=()=>{by('useAudit').checked=false}
@@ -30,6 +30,7 @@ export function audits(node,t,headers){
     output.replaceChildren()
     reset()
     selected=history.find(x=>x.id===id)||history[0]
+    board.show(selected,language)
     by('shareAudit').hidden=!selected
     by('auditStamp').textContent=''
     const current=overview.find(x=>x.project===project)
@@ -145,7 +146,7 @@ export function audits(node,t,headers){
     const current=JSON.stringify(rows.map(r=>[r.repo,r.at,r.stale]))
     if(p===project&&en===language&&current===revision)return
     project=p;language=en;revision=current
-    selected=null;reset()
+    selected=null;reset();board.show(null)
     by('shareAudit').hidden=true
     output.replaceChildren()
     by('auditTitle').textContent=t('Auditoria do banco','Database audit')+' · '+p

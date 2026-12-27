@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id)
 export function sources(node,t,headers){
-  let project,rows=[],selected,focus,seq=0,signature
+  let project,rows=[],selected,focus,onChoose,seq=0,signature
   const dialog=$('sources')
   function reset(){
     focus=null
@@ -62,7 +62,13 @@ export function sources(node,t,headers){
     const from=$('fromLine'),to=$('toLine')
     to.min=from.value||1
     if(!selected||!from.reportValidity()||!to.reportValidity())return
-    focus={...selected,from:+from.value,to:+to.value}
+    const choice={...selected,from:+from.value,to:+to.value}
+    if(onChoose){
+      onChoose(choice,$('sourceName').textContent+' · L'+choice.from+'–'+choice.to)
+      dialog.close()
+      return
+    }
+    focus=choice
     $('focusName').textContent=$('sourceName').textContent+' · L'+focus.from+'–'+focus.to
     $('focus').hidden=false
     $('attach').checked=true
@@ -73,13 +79,15 @@ export function sources(node,t,headers){
   $('sourceBack').onclick=back
   $('sourceClose').onclick=()=>dialog.close()
   $('findSource').oninput=list
-  $('browseSource').onclick=()=>{
-    $('findSource').value=''
+  function browse(query='',callback=null){
+    onChoose=callback
+    $('findSource').value=query
     back()
     dialog.showModal()
     $('findSource').focus()
   }
-  return {reset,get:()=>focus,update(p,current){
+  $('browseSource').onclick=()=>browse()
+  return {browse,reset,get:()=>focus,update(p,current){
     const key=p+JSON.stringify(current.map(r=>[r.repo,r.at,r.stale]))
     if(signature!==key){reset();seq++;dialog.close();signature=key}
     project=p

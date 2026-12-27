@@ -126,6 +126,27 @@ nav .dbState{margin-top:7px;color:#99dacd;font-size:12px;line-height:1.4}
 nav .dbState.check{color:#ffd090}
 #auditPanel [type=search]{width:100%;margin:12px 0}
 #shareAudit[hidden]{display:none}
+#diagnosis{margin-bottom:18px;border-color:#344758;overflow-wrap:anywhere}
+#diagnosis p{font-size:14px;margin:8px 0}
+#diagnosis :is(button,select,input){font-size:13px;max-width:100%;padding:9px 11px}
+#diagnosis .board{display:grid;grid-template-columns:minmax(220px,30%) minmax(0,1fr);gap:22px;margin-top:17px}
+#diagnosis .cases{max-height:418px;overflow:auto;margin-top:10px}
+#diagnosis .cases button{display:block;width:100%;text-align:left;margin:0 0 6px}
+#diagnosis .cases small{display:block;margin-top:5px}
+#diagnosis .cases b{margin-right:8px;font:600 12px monospace;color:#99bbd5}
+#diagnosis .cases [data-level="1"]{color:#ffc08a}
+#diagnosis .cases [data-level="2"]{color:#f5db96}
+#diagnosis .group{border-top:1px solid #ffffff20;margin-top:15px;padding-top:15px}
+#diagnosis details{margin-top:10px;font-size:14px}
+#diagnosis a{font-size:13px;color:#98e8d9;display:block;padding:8px 0}
+#diagnosis textarea{margin:10px 0;background:#090f18;border:1px solid #384653;border-radius:9px;color:inherit;font:14px system-ui;padding:11px;width:100%;resize:vertical}
+#diagnosis .caseDetail{min-width:0}
+#diagnosis .caseDetail small{line-height:1.55}
+#diagnosis label{font-size:13px}
+#diagnosis [role=status]{color:#ffd090}
+#diagnosis .caseSearch{width:100%;background:#090f18}
+#diagnosis .caseTitle{font-size:18px;letter-spacing:-.4px}
+@media(max-width:740px){#diagnosis .board{grid-template-columns:1fr;gap:15px}#diagnosis .cases{max-height:166px}}
 </style>
 <main>
 <header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
@@ -139,6 +160,7 @@ nav .dbState.check{color:#ffd090}
 <p id="auditHint"></p><div id="auditNotice" role="status"></div>
 <div id="auditOutput"></div>
 </article>
+<article id="diagnosis" hidden></article>
 <article id="center">
 <div class="row"><strong id="agentHeading"></strong><button class="push" id="checkAgents"></button></div>
 <small id="access"></small>
@@ -271,7 +293,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.8'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.9'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -388,7 +410,7 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#local').textContent=t('Espaço local · 0.8','Local workspace · 0.8')
+  $('#local').textContent=t('Espaço local · 0.9','Local workspace · 0.9')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')

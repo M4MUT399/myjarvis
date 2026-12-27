@@ -1,8 +1,8 @@
-# MyJarvis · 0.8
+# MyJarvis · 0.9
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
 
-## Atualizar das versões 0.3 a 0.7
+## Atualizar das versões 0.3 a 0.8
 
 Se quiser uma cópia legível das missões, clique em **Baixar resumo**. Aguarde a fila terminar. Pare o servidor manual com Control+C e rode no Terminal do Mac Mini.
 
@@ -14,7 +14,25 @@ git pull --ff-only && node server.mjs
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 0.8 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 0.9 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+
+## Central de Diagnóstico e Correções · 0.9
+
+Ao escolher uma auditoria, inclusive uma salva na versão 0.8, o painel agrupa os casos por número de migração. Os níveis sugerem a ordem de conferência. Uma mudança de assinatura ou uma função temporária removida no próprio arquivo pode explicar uma pendência.
+
+| Nível | Quando aparece |
+| --- | --- |
+| P1 | A versão está só no GitHub e há corpo diferente ou assinatura sem confirmação. |
+| P2 | A versão está registrada e há corpo diferente ou assinatura sem confirmação. |
+| P3 | Há divergência de histórico ou cobertura incompleta sem os sinais acima. |
+
+1. Escolha o projeto e confira a data e o commit da auditoria. Use **Atualizar GitHub** e **Executar auditoria** para uma nova leitura. Busque a versão, função ou nível na Central. No Revline, os temas de limites de uso e acesso PRO têm preferência dentro do mesmo nível quando reconhecidos pela assinatura.
+2. Abra **Arquivos e funções no GitHub** e verifique as mudanças posteriores. Para organizar a análise, selecione Qwen e **Ver prévia**. A missão inclui o projeto, versão, commit, datas, contagens desta versão e instruções de revisão. A decisão local fica fora da prévia. Nenhum agente é chamado ao abrir o caso.
+3. Para analisar código, clique em **Consultar fontes**, selecione um arquivo ou PR e delimite as linhas. Confira a referência e o intervalo antes do envio. A fonte vem do índice atual, que pode ser mais recente que a auditoria. O anexo é exclusivo do caso aberto. Desmarque a caixa para omiti-lo.
+4. Escolha Codex para propor uma correção e Claude para revisar. Selecione explicitamente a resposta concluída que deseja incluir em cada etapa. Ela pode ser abreviada. Reanexe as fontes necessárias, pois uma resposta anterior não inclui automaticamente seus anexos. Cada etapa tem sua própria prévia e o envio externo exige autorização. Os resultados ficam reunidos no caso (20 execuções recentes) e na fila. Uma missão de prioridade P1 entra na fila com prioridade alta.
+5. Em **Decisão local**, escolha o andamento, descreva o próximo passo e clique em **Salvar decisão** antes de mudar de projeto, idioma ou auditoria. **Revisada** exige justificativa. É possível reabrir o caso. A aplicação não executa SQL de migrações, reparos de histórico ou publicações.
+
+As decisões são específicas da auditoria e acompanham as 12 leituras locais por conexão. Uma nova auditoria começa em aberto e mostra a última decisão disponível para a mesma versão. Quando uma leitura expira, suas decisões e vínculos saem da Central. A fila mantém as missões autorizadas e os backups têm retenção separada.
 
 ## Auditoria do banco · 0.8
 
@@ -38,7 +56,7 @@ O servidor consulta metadados por SQL fixo no endpoint de leitura da Management 
 
 O resumo é opcional. Na Central, selecione **Incluir resumo da auditoria** em uma nova missão para incluir apenas data, commit, contagens e números de versão. Indicadores D1 a D4 identificam o resumo na prévia. Verifique os destinos antes de autorizar. Os resumos incluídos podem reaparecer em consensos e revisões do texto aprovado. Mudar de projeto ou de resultado desmarca a opção. Consultar GitHub e anexar fontes de código são escolhas independentes.
 
-## Conferir uma fonte na versão 0.8
+## Conferir uma fonte
 
 1. Clique em **Atualizar GitHub**. O índice anterior e as missões antigas são preservados até a nova coleta. Aguarde o fim da fila antes de reiniciar para evitar interrupções.
 2. Em **Revline → Central de agentes → Consultar fontes**, procure `#144` para ler a descrição filtrada do PR integrado. Para conferir o SQL, volte à lista, busque `191_mascara` e selecione o arquivo. No commit `b0b19b23`, as linhas 314 a 321 mostram a configuração de `mask_route_points`. Confira a numeração na versão atual.

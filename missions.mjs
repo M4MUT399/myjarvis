@@ -4,7 +4,7 @@ import {sourceText,citations} from './evidence.mjs'
 import {synthesis} from './consensus.mjs'
 import {names,execute,probe,rules} from './agents.mjs'
 
-export function createQueue(db,snapshot,run=execute,localActive=()=>false,auditSummary=null){
+export function createQueue(db,snapshot,run=execute,localActive=()=>false,auditSummary=null,board=null){
   db.exec(`
     CREATE TABLE IF NOT EXISTS missions(
       id INTEGER PRIMARY KEY, project TEXT NOT NULL, task TEXT NOT NULL, prompt TEXT NOT NULL,
@@ -93,7 +93,12 @@ export function createQueue(db,snapshot,run=execute,localActive=()=>false,auditS
         const source=await readSource(scope,data.focus)
         focus=sourceText(source,data.focus,local?3600:36000)
       }
-      if(data.sourceId!==undefined){
+      if(data.diagnosis){
+        if(!board||agents.length!==1||data.sourceId!==undefined||data.auditId!==undefined)throw Error('audit')
+        contents=board.preview(project,data.diagnosis,agents[0],en)
+        provided=contents.provided
+        delete contents.provided
+      }else if(data.sourceId!==undefined){
         if(!Number.isSafeInteger(data.sourceId)||agents.length!==1)throw Error('source')
         contents=synthesis(db,project,data.sourceId,agents[0],en)
         if(data.sources===true){
@@ -150,7 +155,7 @@ export function createQueue(db,snapshot,run=execute,localActive=()=>false,auditS
       provided=provided.split('\n').filter(line=>/^\[[GRFD]?\d+\] /.test(line)).map(l=>l.slice(0,260)).join('\n')
       const token=randomUUID()
       if(drafts.size>=30)drafts.delete(drafts.keys().next().value)
-      const draft={project,...contents,en:!!en,priority:data.priority===1?1:0,
+      const draft={project,en:!!en,priority:data.priority===1?1:0,...contents,
         agents,expires:Date.now()+300000}
       drafts.set(token,{...draft,provided})
       return {token,...draft}
@@ -166,6 +171,7 @@ export function createQueue(db,snapshot,run=execute,localActive=()=>false,auditS
       const id=db.prepare('INSERT INTO missions(project,task,prompt,priority,en,created) VALUES(?,?,?,?,?,?)')
         .run(project,d.task,d.prompt,d.priority,+d.en,Date.now()).lastInsertRowid
       db.prepare('INSERT INTO supplied VALUES(?,?)').run(id,d.provided)
+      if(d.diagnosis)board.link(project,d.diagnosis,id)
       if(d.parent)db.prepare('INSERT INTO syntheses(mission,parent,kind) VALUES(?,?,?)').run(id,d.parent,d.kind)
       for(const a of d.agents)db.prepare("INSERT INTO runs(mission,agent,state) VALUES(?,?,'queued')").run(id,a)
       db.exec('COMMIT')

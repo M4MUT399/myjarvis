@@ -1,9 +1,11 @@
+import {board} from './board.js'
 import {audits} from './audits.js'
 import {sources} from './sources.js'
 export function mount({node,t,headers,view}){
   const $=s=>document.querySelector(s)
-  const audit=audits(node,t,headers)
   const library=sources(node,t,headers)
+  const cases=board(node,t,headers,preview,library)
+  const audit=audits(node,t,headers,cases)
   const titles={qwen:'Qwen3 8B',codex:'Codex',claude:'Claude Code'}
   const vendors={qwen:'Ollama',codex:'OpenAI',claude:'Anthropic'}
   let project,lang,health={},draft,before,back=[],last='',seq=0
@@ -190,13 +192,14 @@ export function mount({node,t,headers,view}){
     try{
       const next=await api('preview',params)
       const agents=next.agents
-      if(next.project!==project)return
+      if(next.project!==project||!button.isConnected||$('#preview').open)return
       draft=next
       const external=agents.filter(a=>a!=='qwen')
       $('#dest').textContent=[project,...agents.map(n=>titles[n]+' · '+vendors[n])].join('  /  ')
       $('#previewText').textContent=next.prompt
       $('#warning').textContent=(next.kind?t('Inclui respostas anteriores e a entrada original, possivelmente abreviadas. ','Includes previous answers and original input, possibly shortened. '):'')+t('Confira dados privados. A prévia expira em 5 minutos.','Check for private data. Preview expires in 5 minutes.')
       if(next.prompt.includes('[D1] '))$('#warning').textContent+=t(' Contém um resumo da auditoria do banco.',' Contains a database audit summary.')
+      if(next.diagnosis?.prior)$('#warning').textContent+=t(' Inclui a resposta da missão #',' Includes answer from mission #')+next.diagnosis.prior
       $('#consent').checked=false
       $('#consentRow').hidden=!external.length
       $('#consentText').textContent=t('Autorizo o envio deste texto a ','I authorize sending this text to ')+external.map(n=>vendors[n]).join(' + ')+t('. Pode consumir minha cota.','. This may use my quota.')
@@ -210,14 +213,15 @@ export function mount({node,t,headers,view}){
   $('#dismiss').onclick=()=>$('#preview').close()
   $('#confirm').onclick=async()=>{
     if(!draft||draft.project!==project)return
-    const {token,kind}=draft
+    const {token,kind,diagnosis}=draft
     draft=null
     $('#confirm').disabled=true
     try{
       await api('approve',{token,external:$('#consent').checked})
-      if(!kind){$('#missionText').value='';library.reset();audit.reset();$('#useMemory').checked=false}
+      if(diagnosis)cases.refresh()
+      else if(!kind){$('#missionText').value='';library.reset();audit.reset();$('#useMemory').checked=false}
       resetPage()
-      $('#historyTitle').scrollIntoView({block:'center'})
+      if(!diagnosis)$('#historyTitle').scrollIntoView({block:'center'})
     }catch(e){showError(e)}finally{$('#preview').close()}
   }
   $('#attach').onchange=()=>{$('#patch').hidden=!$('#attach').checked;if(!$('#attach').checked)library.reset()}
