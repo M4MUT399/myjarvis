@@ -1,3 +1,4 @@
+import {development} from './development.mjs'
 import {diagnosis} from './diagnosis.mjs'
 import {audit,auditLog} from './audit.mjs'
 import {daily} from './daily.mjs'
@@ -13,7 +14,7 @@ import {generateLocal,rules} from './agents.mjs'
 import {agentStatus,createQueue} from './missions.mjs'
 
 process.umask(0o077)
-const modules=new Map(['panel.js','reader.js','sources.js','audits.js','board.js','findings.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
+const modules=new Map(['panel.js','reader.js','sources.js','audits.js','board.js','findings.js','flow.js','studio.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const dir=homedir()+'/.myjarvis'
 const memory=openMemory(dir)
@@ -21,6 +22,7 @@ const audits=auditLog(memory.db)
 const running=new Set()
 const connection=project=>config(dir)?.[project]?.supabase
 const board=diagnosis(memory.db,p=>audits.history(p,connection(p)))
+const dev=development(board,()=>snapshot)
 function overview(){
   const settings=config(dir)
   return Object.entries(projects).map(([project,repos])=>{
@@ -118,6 +120,13 @@ async function post(req,send){
     if(input.length>(req.url==='/notes'?6000000:16000))return send({},413)
   }
   const data=JSON.parse(input)
+  if(req.url==='/development'){
+    try{return send(await dev.request(data))}
+    catch(e){
+      const known=['approval','stale','review','busy','postgres','parallel','baseline','roles','shutdown','scope','source','branch','closed','path','github']
+      return send({error:known.includes(e.message)?e.message:'failed'},409)
+    }
+  }
   if(req.url==='/diagnosis'&&Object.hasOwn(projects,data.project)){
     try{return send(board.read(data.project,data))}
     catch(err){return send({error:['conflict','audit'].includes(err.message)?err.message:'invalid'},409)}
@@ -205,6 +214,6 @@ createServer(async(req,res)=>{
   if(req.url==='/health' && req.headers['x-jarvis']==='1')return send(await health())
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
-  queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id),board)
-  console.log('MyJarvis 0.9 → http://127.0.0.1:4310')
+  queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id),board,dev)
+  console.log('MyJarvis 1.0 → http://127.0.0.1:4310')
 })

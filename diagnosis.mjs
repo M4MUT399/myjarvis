@@ -14,6 +14,9 @@ export function diagnosis(db,getHistory){
       version TEXT NOT NULL, prior INTEGER);
     CREATE INDEX IF NOT EXISTS investigations_audit ON investigations(audit,version);
   `)
+  db.exec(`CREATE TABLE IF NOT EXISTS development_steps(
+    mission INTEGER PRIMARY KEY REFERENCES investigations(mission) ON DELETE CASCADE,
+    digest TEXT NOT NULL)`)
   function resolve(project,id,version){
     if(!Number.isSafeInteger(id)||typeof version!=='string')throw Error('audit')
     const history=getHistory(project)
@@ -36,7 +39,7 @@ export function diagnosis(db,getHistory){
     const decision=db.prepare('SELECT audit,state,note,revision,updated FROM decisions WHERE audit=? AND version=?')
     const previous=history.filter(h=>h.id<auditId).map(h=>decision.get(h.id,version)).find(Boolean)
     const states=db.prepare('SELECT version,state FROM decisions WHERE audit=?').all(auditId)
-    const runs=db.prepare(`SELECT i.mission,i.prior,r.agent,r.state,r.answer FROM investigations i
+    const runs=db.prepare(`SELECT i.mission,i.prior,r.agent,r.state,r.answer,d.digest AS patch FROM investigations i LEFT JOIN development_steps d ON d.mission=i.mission
       JOIN runs r ON r.mission=i.mission JOIN missions m ON m.id=i.mission
       WHERE i.audit=? AND i.version=? AND m.project=? ORDER BY i.mission DESC LIMIT 20`).all(auditId,version,project)
     return {decision:decision.get(auditId,version)||{state:'open',revision:0,note:''},previous,states,runs}
@@ -69,6 +72,7 @@ export function diagnosis(db,getHistory){
   function link(project,ref,mission){
     resolve(project,ref.auditId,ref.version)
     db.prepare('INSERT INTO investigations VALUES(?,?,?,?)').run(mission,ref.auditId,ref.version,ref.prior??null)
+    if(ref.patch)db.prepare('INSERT INTO development_steps VALUES(?,?)').run(mission,ref.patch)
   }
-  return {read,preview,link}
+  return {read,preview,link,resolve}
 }

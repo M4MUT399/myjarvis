@@ -1,20 +1,38 @@
-# MyJarvis · 0.9
+# MyJarvis · 1.0
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
 
-## Atualizar das versões 0.3 a 0.8
+## Atualizar das versões 0.3 a 0.9
 
 Se quiser uma cópia legível das missões, clique em **Baixar resumo**. Aguarde a fila terminar. Pare o servidor manual com Control+C e rode no Terminal do Mac Mini.
 
 ```sh
 cd ~/myjarvis
 export PATH="$(brew --prefix node@24)/bin:$PATH"
-git pull --ff-only && node server.mjs
+git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && node server.mjs
 ```
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 0.9 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.0 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+
+## Central de Desenvolvimento · 1.0
+
+Em **Central de Diagnóstico e Correções**, escolha uma migração. O fluxo guiado encadeia Qwen, Codex e Claude. A prévia de cada etapa traz o resumo e a resposta concluída da etapa anterior, possivelmente abreviada. Cada destino externo pede autorização separada. A síntese local mostra o começo de cada parecer e os números das missões. Leia o histórico completo, inclusive divergências, antes de decidir. Uma resposta concluída significa que o agente respondeu. A decisão é sua.
+
+### Piloto de código para Revline · 172
+
+1. Abra a última auditoria. O piloto está vinculado ao commit `0cf91899` e ao arquivo original conferido da 172. Se a leitura tiver mais de 24 horas, atualize o GitHub e execute outra auditoria. Se a base mudou, a proposta requer revisão técnica para a nova base.
+2. Clique em **Preparar proposta 192**. O Mac lê o arquivo pelo GitHub CLI e confere seu identificador. A proposta contém uma migração complementar e um teste. Abra **Conferir os dois arquivos e o texto do PR**. Nenhum arquivo da cópia local do Revline é editado.
+3. O piloto pode aproveitar uma análise concluída do Qwen na mesma auditoria. Ele exige que o Codex prepare um plano com os dois arquivos propostos e que o Claude revise a mesma versão e a resposta do Codex. Use **Ver prévia** a cada etapa. Confira o código antes de enviá-lo a terceiros. Respostas e prompts aprovados permanecem no histórico. Pare se algum parecer indicar impedimento.
+4. Para **Executar testes isolados**, o Mac precisa dos binários do PostgreSQL. Se necessário, instale com `brew install postgresql@17`. Não inicie um serviço. O teste procura versões 14 a 18 nas instalações usuais do Homebrew. A revisão funciona sem PostgreSQL.
+5. Os testes criam um cluster local vazio em uma pasta privada temporária, com socket Unix e rede TCP desativada. A 172 original roda apenas nessa base descartável. O teste deve reproduzir o consumo parcial antes da alteração, passar depois dela, confirmar permissões de execução e obter três aceites e cinco recusas em oito solicitações concorrentes. Em caso de erro, não há autorização para publicar. O processo tenta encerrar o cluster ao finalizar. Se não confirmar o encerramento, preserva o diretório para inspeção.
+6. Se concordar com a proposta, confira os pareceres, marque a autorização e confirme **Criar PR em rascunho**. A aprovação é local, de uso único, vinculada à proposta, auditoria, versão da decisão e sequência de respostas. Expira em 15 minutos após o teste. Ao reiniciar ou mudar de tela, repita os testes se necessário.
+7. Somente essa ação confirmada usa escrita no GitHub com a sessão do `gh` para o repositório `M4MUT399/revline`. O destino é um branch específico e um PR em rascunho para main. O MyJarvis não faz merge ou deploy. Integrações externas do repositório podem reagir ao novo branch ou PR. Em caso de falha, confira o GitHub antes de tentar de novo. Um branch idêntico pode ser reutilizado. Conteúdo diferente bloqueia o fluxo.
+
+O piloto monta uma alteração determinística a partir do arquivo fixado. Textos dos agentes, do navegador e das notas não são usados como comandos ou código executável. A correção desfaz a reserva do minuto quando a mesma operação é recusada pelo teto diário. Avalie em homologação a regra de negócio, a concorrência, a reversão, as funções de mapas e voz e eventuais chamadas separadas. O teste local não simula serviços pagos nem comprova o estado do Supabase.
+
+**A 192 exige a estrutura e o corpo originais da 172.** Na ausência de qualquer um deles a migração deve parar. Planeje separadamente o provisionamento e a validação em homologação. Não reaplique a 172 em bancos existentes para contornar essa condição. O painel não oferece execução no banco conectado.
 
 ## Central de Diagnóstico e Correções · 0.9
 
@@ -30,7 +48,7 @@ Ao escolher uma auditoria, inclusive uma salva na versão 0.8, o painel agrupa o
 2. Abra **Arquivos e funções no GitHub** e verifique as mudanças posteriores. Para organizar a análise, selecione Qwen e **Ver prévia**. A missão inclui o projeto, versão, commit, datas, contagens desta versão e instruções de revisão. A decisão local fica fora da prévia. Nenhum agente é chamado ao abrir o caso.
 3. Para analisar código, clique em **Consultar fontes**, selecione um arquivo ou PR e delimite as linhas. Confira a referência e o intervalo antes do envio. A fonte vem do índice atual, que pode ser mais recente que a auditoria. O anexo é exclusivo do caso aberto. Desmarque a caixa para omiti-lo.
 4. Escolha Codex para propor uma correção e Claude para revisar. Selecione explicitamente a resposta concluída que deseja incluir em cada etapa. Ela pode ser abreviada. Reanexe as fontes necessárias, pois uma resposta anterior não inclui automaticamente seus anexos. Cada etapa tem sua própria prévia e o envio externo exige autorização. Os resultados ficam reunidos no caso (20 execuções recentes) e na fila. Uma missão de prioridade P1 entra na fila com prioridade alta.
-5. Em **Decisão local**, escolha o andamento, descreva o próximo passo e clique em **Salvar decisão** antes de mudar de projeto, idioma ou auditoria. **Revisada** exige justificativa. É possível reabrir o caso. A aplicação não executa SQL de migrações, reparos de histórico ou publicações.
+5. Em **Decisão local**, escolha o andamento, descreva o próximo passo e clique em **Salvar decisão** antes de mudar de projeto, idioma ou auditoria. **Revisada** exige justificativa. É possível reabrir o caso. Salvar uma decisão não executa SQL de migrações, reparos de histórico ou publicações.
 
 As decisões são específicas da auditoria e acompanham as 12 leituras locais por conexão. Uma nova auditoria começa em aberto e mostra a última decisão disponível para a mesma versão. Quando uma leitura expira, suas decisões e vínculos saem da Central. A fila mantém as missões autorizadas e os backups têm retenção separada.
 
@@ -48,7 +66,7 @@ As decisões são específicas da auditoria e acompanham as 12 leituras locais p
 - **Diferente** inclui mudanças em comentários e espaços. **Sem confirmação** inclui funções não localizadas, assinaturas ambíguas e metadados indisponíveis. **Anterior** identifica uma versão mais antiga da mesma assinatura nos arquivos lidos.
 - Uma versão sem registro com um ou mais corpos iguais é evidência parcial de alterações presentes. Não demonstra execução da migração completa. Não reaplique arquivos nem repare o histórico automaticamente. Os dois lados da comparação podem refletir momentos diferentes.
 - A análise considera os arquivos SQL numerados em supabase/migrations do repositório configurado, em ordem decrescente de versão. Não incorpora branches de PRs abertos. Lê até 300 arquivos elegíveis de até 256.000 bytes, com orçamento total de 12 MB. Usa os identificadores do índice e verifica o conteúdo recebido. Arquivos omitidos, limites e falhas parciais aparecem nos contadores.
-- O leitor reconhece um subconjunto de CREATE FUNCTION e CREATE OR REPLACE FUNCTION com esquema public ou interno, tipos comuns e corpo delimitado por cifrões. Não simula a sequência SQL. Outros formatos, SQL dinâmico, ALTER, DROP, renomeações e comentários complexos exigem conferência. Uma versão posterior não reconhecida pode tornar a comparação desatualizada. O MyJarvis nunca executa o SQL dos arquivos.
+- O leitor reconhece um subconjunto de CREATE FUNCTION e CREATE OR REPLACE FUNCTION com esquema public ou interno, tipos comuns e corpo delimitado por cifrões. Não simula a sequência SQL. Outros formatos, SQL dinâmico, ALTER, DROP, renomeações e comentários complexos exigem conferência. Uma versão posterior não reconhecida pode tornar a comparação desatualizada. A auditoria nunca executa SQL dos arquivos. O piloto 1.0 usa somente a versão conferida da 172 e os arquivos gerados em PostgreSQL local descartável.
 
 ### Histórico e compartilhamento
 
@@ -130,7 +148,7 @@ node server.mjs
 
 ## Cobertura e limites
 
-As consultas GraphQL e REST são de leitura. O índice persiste o último resultado bem-sucedido por repositório. Uma falha pode deixar dados antigos. Confira a data antes de decidir. Não há atualização em segundo plano. O filtro exclui caminhos ocultos, exceto workflows, e alguns diretórios gerados e nomes sensíveis. Árvores truncadas, arquivos fora do padrão e zeros não comprovam ausência de uma funcionalidade. O painel não executa testes, migrations, merges ou deploys.
+A indexação usa consultas GraphQL e REST de leitura. O índice persiste o último resultado bem-sucedido por repositório. Uma falha pode deixar dados antigos. Confira a data antes de decidir. Não há atualização em segundo plano. O filtro exclui caminhos ocultos, exceto workflows, e alguns diretórios gerados e nomes sensíveis. Árvores truncadas, arquivos fora do padrão e zeros não comprovam ausência de uma funcionalidade. O painel não executa testes, migrations, merges ou deploys.
 
 O índice de nomes vem da árvore recursiva da branch padrão. Apenas alguns arquivos de até 150 KB fornecem trechos e marcadores, por exemplo README, manifests, entrada do app, login, autenticação, documentação, migration, teste e workflow. A consulta pagina todos os PRs abertos e amostra até oito issues por repositório. A prévia mostra quantos títulos de PRs couberam no contexto e destaca rascunhos. O índice inclui descrições filtradas e até 15 PRs integrados por repositório, ordenados pela última atualização. Os agentes recebem trechos selecionados. A descrição representa o relato do autor, sem confirmar implantação. A comparação pagina os arquivos de PRs abertos, até o limite de 3.000 arquivos da API. Falhas e mudanças de versão podem deixar dados parciais. Sobreposição não comprova conflito. O chat usa até 7.500 caracteres de fontes. Na central, o orçamento para o índice é de 9.200 caracteres com Qwen (6.800 quando há diff), 22.000 com Claude ou 26.000 com Codex sozinho. Ao comparar agentes vale o menor limite para que recebam o mesmo texto.
 

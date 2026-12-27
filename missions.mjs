@@ -4,7 +4,7 @@ import {sourceText,citations} from './evidence.mjs'
 import {synthesis} from './consensus.mjs'
 import {names,execute,probe,rules} from './agents.mjs'
 
-export function createQueue(db,snapshot,run=execute,localActive=()=>false,auditSummary=null,board=null){
+export function createQueue(db,snapshot,run=execute,localActive=()=>false,auditSummary=null,board=null,dev=null){
   db.exec(`
     CREATE TABLE IF NOT EXISTS missions(
       id INTEGER PRIMARY KEY, project TEXT NOT NULL, task TEXT NOT NULL, prompt TEXT NOT NULL,
@@ -96,6 +96,10 @@ export function createQueue(db,snapshot,run=execute,localActive=()=>false,auditS
       if(data.diagnosis){
         if(!board||agents.length!==1||data.sourceId!==undefined||data.auditId!==undefined)throw Error('audit')
         contents=board.preview(project,data.diagnosis,agents[0],en)
+        if(data.diagnosis.pilot){
+          if(!dev)throw Error('audit')
+          await dev.augment(data,contents)
+        }
         provided=contents.provided
         delete contents.provided
       }else if(data.sourceId!==undefined){

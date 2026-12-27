@@ -1,3 +1,4 @@
+import {studio} from './studio.js'
 import {findings} from './findings.js'
 
 export function board(node,t,headers,preview,library){
@@ -112,9 +113,12 @@ export function board(node,t,headers,preview,library){
       const saved=node('small','',submit)
       saved.textContent=t('Salvar não altera o banco nem publica código.','Saving does not change the database or publish code.')
       const priorNote=node('div','',form)
+      const center=node('div','',right)
+      center.className='group studio'
+      const updateStudio=studio(center,{a,version,en,preview,t,node,headers})
       const agentBox=node('div','',right)
       agentBox.className='group'
-      node('b',t('Revisão por agentes','Agent review'),agentBox)
+      node('b',t('Revisão manual e histórico','Manual review and history'),agentBox)
       node('p',t('Cada etapa abre uma prévia com o resumo desta versão. Selecione o que deseja compartilhar.','Each step previews a summary of this version. Choose what to share.'),agentBox)
       const options=row(agentBox)
       const agent=node('select','',options)
@@ -178,6 +182,7 @@ export function board(node,t,headers,preview,library){
             }
             msg.textContent=''
           }
+          updateStudio(data)
           status=new Map(data.states.map(s=>[s.version,s.state]))
           renderList()
           const signature=JSON.stringify(data.runs)

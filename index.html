@@ -147,6 +147,15 @@ nav .dbState.check{color:#ffd090}
 #diagnosis .caseSearch{width:100%;background:#090f18}
 #diagnosis .caseTitle{font-size:18px;letter-spacing:-.4px}
 @media(max-width:740px){#diagnosis .board{grid-template-columns:1fr;gap:15px}#diagnosis .cases{max-height:166px}}
+.studio{background:#0b1621;border:1px solid #304555;padding:15px;border-radius:12px}
+.studio .pipeline{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 9px}
+.studio .pipeline span{flex:1;min-width:80px;border-top:3px solid #354251;color:#99acbe;font-size:13px;padding-top:7px}
+.studio .pipeline .complete{border-color:#79ecd2;color:#79ecd2}
+.studio .pipeline .current{border-color:#ffce91;color:#ffce91}
+.studio .row:not(:first-child),.studio details[open] b{margin-top:12px}
+.studio details[open] b{display:block}
+.studio pre{max-height:260px;overflow:auto;background:#080f17;padding:10px}
+.studio label{line-height:1.6}
 </style>
 <main>
 <header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
@@ -293,7 +302,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.9'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.0'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -410,7 +419,7 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#local').textContent=t('Espaço local · 0.9','Local workspace · 0.9')
+  $('#local').textContent=t('Espaço local · 1.0','Local workspace · 1.0')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')
