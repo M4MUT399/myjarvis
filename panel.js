@@ -1,9 +1,14 @@
+import {sources} from './sources.js'
 export function mount({node,t,headers,view}){
   const $=s=>document.querySelector(s)
+  const library=sources(node,t,headers)
   const titles={qwen:'Qwen3 8B',codex:'Codex',claude:'Claude Code'}
   const vendors={qwen:'Ollama',codex:'OpenAI',claude:'Anthropic'}
   let project,lang,health={},draft,before,back=[],last='',seq=0
   const words=()=>({
+    select:t('Escolha um anexo em Consultar fontes primeiro.','Select an attachment in Browse sources first.'),
+    range:t('Reduza o intervalo em Consultar fontes. Limite de 3.600 caracteres com Qwen e 36.000 sem ele.','Reduce the range in Browse sources. Limit 3,600 characters with Qwen or 36,000 without it.'),
+    unavailable:t('Fonte indisponível. Atualize o GitHub.','Source unavailable. Refresh GitHub.'),
     source:t('São necessárias duas respostas completas da mesma missão.','Two complete responses from one mission are required.'),
     pending:t('Aguarde a conclusão da missão.','Wait for the mission to finish.'),
     patch:t('Erro ao ler o diff. Verifique o GitHub e tente novamente.','Could not read the diff. Check GitHub and retry.'),
@@ -76,7 +81,15 @@ export function mount({node,t,headers,view}){
     label.append(t(' Incluir índice atual do GitHub',' Include current GitHub index'))
     const make=node('button',reviewing?t('Solicitar revisão','Request review'):t('Gerar consenso','Generate consensus'),actions)
     make.className='primary'
-    make.onclick=()=>preview({sourceId:m.id,agents:[agent.value],sources:fresh.checked,en:lang},make)
+    const include=node('label','',actions)
+    const copy=node('input','',include)
+    copy.type='checkbox'
+    include.append(t(' Incluir índice e anexo da Central',' Include index and agent center attachment'))
+    include.title=t('Escolha antes em Consultar fontes.','Choose in Browse sources first.')
+    make.onclick=()=>{
+      if(copy.checked&&!library.get())return showError(Error('select'))
+      preview({sourceId:m.id,agents:[agent.value],sources:fresh.checked||copy.checked,focus:copy.checked?library.get():null,en:lang},make)
+    }
     if(reviewing){
       const accept=node('button',m.accepted?t('Retirar aprovação','Withdraw approval'):t('Aprovar plano','Approve plan'),actions)
       if(m.accepted)node('small',t('Aprovado em ','Approved ')+new Date(m.accepted).toLocaleString(),bar)
@@ -101,7 +114,7 @@ export function mount({node,t,headers,view}){
       d.className='mission'
       d.id='m'+m.id
       d.open=opened.has(d.id)||m.runs.some(r=>r.state==='running')||
-        (m===rows[0]&&!opened.size&&(m.kind||m.runs.filter(r=>r.state==='done').length>1))
+        (m===rows[0]&&!opened.size)
       const summary=node('summary','#'+m.id+'  '+m.task.slice(0,105)+(m.task.length>105?'…':''),d)
       node('small',[new Date(m.created).toLocaleString(),m.priority?t('Alta','High'):'Normal',
         ...m.runs.map(r=>titles[r.agent]+' · '+words()[r.state])].join('   /   '),summary)
@@ -123,7 +136,15 @@ export function mount({node,t,headers,view}){
         }
         if(r.started&&r.ended)node('small',((r.ended-r.started)/1000).toFixed(1)+' s'+(r.tokens?' · '+r.tokens+' tokens':''),card)
         if(r.started&&!r.ended)node('small','',h).dataset.started=r.started
-        if(r.answer)view.response(card,project+' · #'+m.id+' · '+titles[r.agent],r.answer)
+        if(r.answer)view.response(card,project+' · #'+m.id+' · '+titles[r.agent],r.answer,r.checks)
+        if(r.checks){
+          const check=node('details','',card)
+          check.className='checks'
+          const missing=r.checks.filter(c=>!c.line).length
+          node('summary',r.checks.length?t('Conferir referências · ','Check citations · ')+(r.checks.length-missing)+'/'+r.checks.length:t('Nenhuma referência numerada','No numbered citations'),check)
+          node('small',t('Verifica se a referência existe na prévia. Confira a afirmação no texto autorizado.','Checks for references in the preview. Check the claim against the approved prompt.'),check)
+          for(const c of r.checks)node('p',c.line||'['+c.id+'] '+t('Sem fonte registrada','Missing source'),check).style.color=c.line?'':'#ffcda3'
+        }
         if(r.error&&r.state==='failed')node('p',words()[r.error]||words().invalid,card)
       }
       if(m.kind)controls(d,m)
@@ -156,7 +177,7 @@ export function mount({node,t,headers,view}){
       return
     }
     const patch=$('#attach').checked&&$('#patch').value?JSON.parse($('#patch').value):undefined
-    await preview({task,agents,en:lang,sources:$('#attach').checked,priority:Number($('#priority').value),patch},$('#review'))
+    await preview({task,agents,en:lang,sources:$('#attach').checked,priority:Number($('#priority').value),patch,focus:library.get(),memory:$('#useMemory').checked},$('#review'))
   }
   async function preview(params,button){
     const original=button.textContent
@@ -190,12 +211,61 @@ export function mount({node,t,headers,view}){
     $('#confirm').disabled=true
     try{
       await api('approve',{token,external:$('#consent').checked})
-      if(!kind)$('#missionText').value=''
+      if(!kind){$('#missionText').value='';library.reset();$('#useMemory').checked=false}
       resetPage()
       $('#historyTitle').scrollIntoView({block:'center'})
     }catch(e){showError(e)}finally{$('#preview').close()}
   }
-  $('#attach').onchange=()=>{$('#patch').hidden=!$('#attach').checked}
+  $('#attach').onchange=()=>{$('#patch').hidden=!$('#attach').checked;if(!$('#attach').checked)library.reset()}
+  $('#daily').onclick=async()=>{
+    try{
+      const response=await fetch('/daily',{headers})
+      if(!response.ok)throw Error()
+      view.daily(await response.json())
+    }catch(e){showError(e)}
+  }
+  let serviceId=0
+  $('#inspect').onclick=async()=>{
+    const id=++serviceId
+    const host=$('#serviceResults')
+    const line=value=>node('p',value,host)
+    host.replaceChildren()
+    $('#inspect').disabled=true
+    const invalid=t('Confira ~/.myjarvis/services.json e as permissões 600.','Check ~/.myjarvis/services.json and mode 600.')
+    try{
+      const response=await fetch('/services',{method:'POST',headers,body:JSON.stringify({project})})
+      if(!response.ok)throw Error()
+      const result=await response.json()
+      if(id!==serviceId)return
+      if(result.error){line(invalid);return}
+      line(project+' · '+new Date(result.at).toLocaleString())
+      for(const [key,title] of [['supabase','Supabase'],['vercel','Vercel']]){
+        const item=result[key]
+        node('h3',title,host)
+        if(!item){line(t('Sem conexão configurada. No Terminal, rode ','Not configured. Run in Terminal ' )+'cd ~/myjarvis && node connect.mjs');continue}
+        if(item.error){line(item.error==='config'?invalid:t('Consulta indisponível. Confira a conexão e as permissões.','Request failed. Check network and permissions.'));continue}
+        if(key==='supabase'){
+          line(item.versions.length+t(' migrações no histórico',' migrations in history'))
+          const s=item.structure
+          line(s?'public · '+s.tables+t(' tabelas · ',' tables · ')+s.views+' views':t('Estrutura indisponível','Structure unavailable'))
+          const c=item.comparison
+          if(c){
+            line(c.repo+' @ '+c.sha)
+            line(t('Só no GitHub · ','GitHub only · ')+(c.filesOnly.join(', ')||'—'))
+            line(t('Só no histórico · ','History only · ')+(c.historyOnly.join(', ')||'—'))
+            line(t('Comparação por versão. Aplicações manuais podem faltar no histórico. Confira antes de agir.','Compared by version. Manual changes may be missing from history. Check before acting.'))
+          }else line(t('Atualize o GitHub para comparar.','Refresh GitHub to compare.'))
+          const d=node('details','',host)
+          node('summary',t('Versões registradas','Recorded versions'),d)
+          node('p',item.versions.join(' · '),d)
+        }else{
+          for(const d of item)line([d.target,d.state,d.at?new Date(d.at).toLocaleString():'—'].join(' · '))
+          line(item.length?t('READY indica build pronto. Confira a promoção na Vercel.','READY indicates a ready build. Check promotion on Vercel.'):t('Sem deployments.','No deployments.'))
+        }
+      }
+    }catch{if(id===serviceId)line(words().offline)}
+    finally{if(id===serviceId)$('#inspect').disabled=false}
+  }
   $('#report').onclick=async()=>{
     try{
       const r=await fetch('/report',{headers})
@@ -207,6 +277,14 @@ export function mount({node,t,headers,view}){
   setInterval(()=>{if(!document.hidden)refresh()},3500)
   setInterval(()=>{if(!document.hidden)check()},120000)
   return (p,en,rows)=>{
+    library.update(p,rows)
+    serviceId++
+    $('#inspect').disabled=false
+    $('#serviceResults').replaceChildren()
+    $('#daily').textContent=t('Resumo diário','Daily brief')
+    $('#serviceHelp').textContent=t('Consulta opcional de metadados em modo de leitura. O resultado fica fora das solicitações aos agentes.','Optional read-only metadata check. Results stay out of agent prompts.')
+    $('#inspect').textContent=t('Consultar serviços','Check services')+' · '+p
+    $('#memoryLabel').textContent=t('Incluir memória do projeto','Include project memory')
     const selected=project===p?$('#patch').value:''
     $('#patch').replaceChildren(new Option(t('Sem diff · somente índice','No diff · index only'),''))
     for(const row of rows)for(const item of row.items.filter(x=>x.type==='PR'&&x.oid)){
@@ -220,6 +298,7 @@ export function mount({node,t,headers,view}){
     if(project!==p){
       $('#missionText').value=''
       $('#attach').checked=false
+      $('#useMemory').checked=false
       for(const el of document.querySelectorAll('#targets input'))el.checked=el.value==='qwen'
     }
     project=p;lang=en

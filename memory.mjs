@@ -1,3 +1,4 @@
+import {track} from './daily.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {createHash} from 'node:crypto'
 import {mkdirSync,existsSync,readdirSync,unlinkSync} from 'node:fs'
@@ -24,6 +25,7 @@ export function openMemory(dir){
     CREATE TABLE IF NOT EXISTS citations(turn_id INTEGER PRIMARY KEY, refs TEXT, mode TEXT);
     CREATE TABLE IF NOT EXISTS snapshots(repo TEXT PRIMARY KEY, payload TEXT);
     CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, project TEXT, text TEXT, note INTEGER, done INTEGER);
+    CREATE TABLE IF NOT EXISTS daily_index(repo TEXT,day TEXT,at INTEGER,sha TEXT,open TEXT,PRIMARY KEY(repo,day));
     CREATE TABLE IF NOT EXISTS imports(digest TEXT PRIMARY KEY);
   `)
   function transaction(fn){
@@ -32,10 +34,10 @@ export function openMemory(dir){
   }
   function list(p){
     return db.prepare('SELECT id,text,note,done FROM notes WHERE project=? ORDER BY id DESC').all(p)
-      .map(m=>({...m,note:!!m.note,done:!!m.done}))
+      .map(m=>({...m,architecture:m.note===2,note:!!m.note,done:!!m.done}))
   }
   const insert=db.prepare('INSERT INTO notes(project,text,note,done) VALUES(?,?,?,?)')
-  function notes({action,project:p,legacy,id,text,note,done}){
+  function notes({action,project:p,legacy,id,text,note,done,architecture}){
     if(action==='import'){
       transaction(()=>{
         for(const project of Object.keys(projects)){
@@ -51,7 +53,7 @@ export function openMemory(dir){
       })
     }else{
       if(!Object.hasOwn(projects,p))throw Error('Invalid project')
-      if(action==='add'&&typeof text==='string'&&text.trim()&&text.length<=500)insert.run(p,text.trim(),+!!note,0)
+      if(action==='add'&&typeof text==='string'&&text.trim()&&text.length<=500)insert.run(p,text.trim(),architecture===true?2:+!!note,0)
       else if(action==='toggle'&&typeof done==='boolean')db.prepare('UPDATE notes SET done=? WHERE project=? AND id=? AND note=0').run(+done,p,id)
       else if(action==='delete')db.prepare('DELETE FROM notes WHERE project=? AND id=?').run(p,id)
       else throw Error('Invalid action')
@@ -68,7 +70,12 @@ export function openMemory(dir){
       const {lastInsertRowid}=db.prepare('INSERT INTO turns(project,question,answer) VALUES(?,?,?)').run(p,q,a)
       db.prepare('INSERT INTO citations VALUES(?,?,?)').run(lastInsertRowid,JSON.stringify(refs),mode)
     }),
-    save:r=>db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?)').run(r.repo,JSON.stringify(r)),
+    save:r=>transaction(()=>{
+      const prior=db.prepare('SELECT payload FROM snapshots WHERE repo=?').get(r.repo)
+      if(prior)track(db,JSON.parse(prior.payload))
+      track(db,r)
+      db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?)').run(r.repo,JSON.stringify(r))
+    }),
     cached:repo=>JSON.parse(db.prepare('SELECT payload FROM snapshots WHERE repo=?').get(repo)?.payload||'null')
   }
 }

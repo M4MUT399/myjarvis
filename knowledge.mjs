@@ -1,3 +1,4 @@
+import {sanitize,clip,readable,sourceFor} from './evidence.mjs'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 const run=promisify(execFile)
@@ -14,14 +15,17 @@ async function gh(...args){
 const metadata=`query($repo:String!,$after:String){
   repository(owner:"M4MUT399",name:$repo){
     name isEmpty pushedAt primaryLanguage{name} defaultBranchRef{target{oid}}
+    merged:pullRequests(first:15,states:MERGED,orderBy:{field:UPDATED_AT,direction:DESC}){
+      nodes{number title mergedAt baseRefName headRefName bodyText mergeCommit{oid}}
+    }
     issues(first:8,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title}}
     pullRequests(first:25,after:$after,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){
-      totalCount pageInfo{endCursor hasNextPage} nodes{number title isDraft headRefOid baseRefName headRefName bodyText changedFiles files(first:30){nodes{path additions deletions}}}
+      totalCount pageInfo{endCursor hasNextPage} nodes{number title isDraft headRefOid baseRefName headRefName bodyText changedFiles files(first:100){nodes{path additions deletions}}}
     }
   }
 }`
 function clean(s,n=420){
-  return s.replace(/.*(?:password|secret|token|api[_-]?key|authorization|private key|gh[pousr]_|github_pat_|sk-[\w-]{16}|[\w-]{50,}).*/gi,'[…]').replace(/\s+/g,' ').trim().slice(0,n)
+  return sanitize(s).replace(/\s+/g,' ').trim().slice(0,n)
 }
 const safe=path=>!/(^|\/)(\.|node_modules\/|dist\/|vendor\/|coverage\/|build\/)|credential|secrets?|\.pem$|\.key$|password/i.test(path.replace(/^\.github\/workflows\//,''))
 export function inventory(tree){
@@ -39,7 +43,7 @@ export function inventory(tree){
     first(/(^|\/)(login|signin|sign-in)\.[jt]sx?$/i),first(/(^|\/)(auth|supabase)\.[jt]sx?$/i),
     first(/^docs\/.*(architecture|arquitetura|api|overview).*\.md$/i),migrations.find(p=>code.includes(p)),
     tests.find(p=>code.includes(p)),workflows.find(p=>code.includes(p))]
-  return {paths,tests,migrations,workflows,docs,selected:[...new Set(selected.filter(Boolean))]}
+  return {readable:tree.filter(f=>safe(f.path)&&readable(f)).map(({path,type,mode,size,sha})=>({path,type,mode,size,sha})),paths,tests,migrations,workflows,docs,selected:[...new Set(selected.filter(Boolean))]}
 }
 export function excerpt(path,body){
   if(!body)return ''
@@ -53,6 +57,7 @@ export function excerpt(path,body){
   }
   const lines=body.split('\n')
   const markers=lines.flatMap((l,i)=>{
+    if(/^\s*(?:alter function .*|set )search_path\s*(?:to|=)/i.test(l))return ['L'+(i+1)+' '+clean(l,150)]
     const hits=l.match(/supabase\.auth\.\w+|createClient\(|signInWith\w+|create (?:or replace )?(?:function|table|policy) [\w.]+|\b(?:it|test|describe)\(|npm (?:run )?test/ig)
     return hits?['L'+(i+1)+' '+hits.join(' ')]:[]
   })
@@ -93,23 +98,52 @@ export async function allPulls(repo,api=gh){
   return {...first,pulls:[...items.values()]}
 }
 
+export async function readSource(rows,selection,api=gh){
+  if(!Object.values(projects).flat().includes(selection?.repo))throw Error('snapshot')
+  return sourceFor(rows,selection,api)
+}
+export async function expandFiles(repo,x,api=gh){
+  const initial=x.files?.nodes||[]
+  const result=files=>({files:files.filter(f=>safe(f.path)),partial:files.length!==x.changedFiles})
+  if(initial.length===x.changedFiles)return result(initial)
+  try{
+    const url='repos/M4MUT399/'+repo+'/pulls/'+x.number
+    const check=async()=>{
+      const pr=await api(url)
+      if(pr.state!=='open'||pr.head.sha!==x.headRefOid)throw Error('outdated')
+      return pr.base.sha
+    }
+    const base=await check()
+    const all=[]
+    for(let i=1;i<=30;i++){
+      const page=await api(url+'/files?per_page=100&page='+i)
+      for(const {filename:path,additions,deletions} of page)all.push({path,additions,deletions})
+      if(page.length<100||all.length>=x.changedFiles)break
+    }
+    if(await check()!==base)throw Error('outdated')
+    return result(all)
+  }catch{return {...result(initial),partial:true}}
+}
 export async function status(repo){
   if(!Object.values(projects).flat().includes(repo))throw Error('Unknown repository')
   const r=await allPulls(repo)
   const issues=r.issues.totalCount, prs=r.pullRequests.totalCount
-  const pulls=r.pulls.map(x=>({type:'PR',number:x.number,title:clean(x.title,160),
-    draft:x.isDraft,oid:x.headRefOid,base:clean(x.baseRefName,90),head:clean(x.headRefName,90),description:clean(x.bodyText||'',2500),
-    changed:x.changedFiles,files:(x.files?.nodes||[]).filter(f=>safe(f.path))}))
+  const common=x=>({type:'PR',number:x.number,title:clean(x.title,160),
+    base:clean(x.baseRefName,90),head:clean(x.headRefName,90),description:sanitize(x.bodyText||'')})
+  const pulls=[]
+  for(const x of r.pulls)pulls.push({...common(x),draft:x.isDraft,oid:x.headRefOid,
+    changed:x.changedFiles,...await expandFiles(repo,x)})
+  const merged=r.merged.nodes.map(x=>({...common(x),mergedAt:x.mergedAt,mergeSha:x.mergeCommit?.oid}))
   const items=[...pulls,...r.issues.nodes.map(x=>({type:'Issue',number:x.number,title:clean(x.title,160)}))]
   const sha=r.defaultBranchRef?.target?.oid
   const row={repo,sha,at:Date.now(),empty:r.isEmpty,pushed:r.pushedAt,open:issues+prs,issues,prs,
-    language:r.primaryLanguage?.name,items,overlap:sharedPaths(pulls),sources:[]}
+    language:r.primaryLanguage?.name,items,merged,overlap:sharedPaths(pulls),sources:[]}
   if(!r.isEmpty){
     const tree=await gh('repos/M4MUT399/'+repo+'/git/trees/'+sha+'?recursive=1')
     row.truncated=tree.truncated
     row.index=inventory(tree.tree)
     row.sources=await filesAt(repo,sha,row.index.selected)
-    row.partial=row.sources.length<row.index.selected.length||pulls.length!==prs
+    row.partial=row.sources.length<row.index.selected.length||pulls.length!==prs||pulls.some(x=>x.partial)
   }
   return row
 }
@@ -124,17 +158,26 @@ export function documents(rows){
       r.sha.slice(0,8),new Date(r.at).toISOString(),r.language,
       r.stale?'STALE snapshot':r.truncated?'partial tree':'filtered tree',x.paths.length+' indexed paths',
       x.tests.length+' test/spec files',x.migrations.length+' migration files',
-      x.workflows.length+' workflow files',r.issues+' open issues',r.prs+' open PRs'
+      x.workflows.length+' workflow files',r.issues+' open issues',r.prs+' open PRs',r.merged?r.merged.length+' recently updated MERGED PRs (sample, not release proof)':'legacy snapshot',r.partial?'partial data':''
     ].join(' · '),18)
-    for(const o of r.overlap.slice(0,4))add(o.ids.map(n=>'PR #'+n).join(', '),'shared file (not proof of conflict): '+o.path,15)
+    const groups=new Map()
+    for(const {ids,path} of r.overlap){
+      const key=ids.map(n=>'PR #'+n).join(', ')
+      if(!groups.has(key))groups.set(key,[])
+      groups.get(key).push(path)
+    }
+    for(const [key,paths] of groups)add(key,paths.length+' shared file(s), not proof of conflict: '+paths.join(', '),15)
+    for(const pr of r.merged||[]){
+      add('PR #'+pr.number,'MERGED '+pr.mergedAt+' → '+pr.base+' · '+pr.title+' | author report: '+pr.description.replace(/\s+/g,' '),9)
+    }
     for(const x of r.sources){
-      const weight=/package\.json|login\.|_layout\./i.test(x.path)?14:/README|auth\.|supabase\./i.test(x.path)?11:6
+      const weight=/search_path/i.test(x.text)?16:/package\.json|login\.|_layout\./i.test(x.path)?14:/README|auth\.|supabase\./i.test(x.path)?11:6
       add(x.path,x.text,weight)
     }
     for(const item of r.items){
       const files=item.files?.slice(0,4).map(f=>f.path+' +'+f.additions+' -'+f.deletions).join(', ')
       const details=item.files?(item.draft?'DRAFT':'OPEN')+', '+(item.head||'?')+' → '+(item.base||'unknown')+' · '+item.title+
-        ' | reported (unverified): '+(item.description||'—')+' | files: '+files:item.title
+        ' | reported (unverified): '+(item.description||'—').replace(/\s+/g,' ')+' | files: '+files:item.title
       add(item.type+' #'+item.number,details,item.files?10:8)
     }
   }
@@ -208,9 +251,23 @@ export async function retrieve(rows,question,semantic=false,budget=7500){
     }
     text='Open PR inventory (included / indexed): '+used+'/'+pulls.length+'\n'+text
   }
+  const merged=rows.flatMap(r=>(r.merged||[]).map(p=>({...p,repo:r.repo})))
+  const stop=Math.min(text.length+Math.floor(budget*.11),budget)
+  for(const pr of merged.sort((a,b)=>score('#'+b.number,terms)-score('#'+a.number,terms))){
+    const label=pr.repo+'/PR #'+pr.number
+    const line='['+(refs.length+1)+'] '+label+' MERGED '+pr.mergedAt.slice(0,10)+' → '+pr.base+' '+pr.title.slice(0,78)+'\n'
+    if(text.length+line.length>stop)break
+    text+=line
+    refs.push(label)
+  }
   for(const d of ordered){
-    const label=d.repo+'/'+d.source
-    const line='['+(refs.length+1)+'] '+label+' — '+d.text.slice(0,budget>=16000?1250:360)+'\n'
+    const label=d.repo+'/'+d.source.replace(/[\r\n]/g,' ')
+    const max=budget>=16000?1100:380
+    // Preserve deployment notes and conclusions that often fall outside a prefix.
+    const highlights=d.text.match(/[^.!?]{0,38}(?:em produção|aplicad[ao]s?|não foi alcançado|production|deploy(?:ed)?|search_path)[^.!?]{0,90}/ig)||[]
+    const excerpt=d.text.length>max&&highlights.length?
+      clip(d.text,Math.floor(max*.62))+' | … '+clip(highlights.join(' … '),Math.floor(max*.35)):clip(d.text,max)
+    const line='['+(refs.length+1)+'] '+label+' — '+excerpt.replace(/[\r\n]/g,' ')+'\n'
     if(text.length+line.length>budget)continue
     text+=line
     refs.push(label)

@@ -1,7 +1,9 @@
+import {daily} from './daily.mjs'
+import {inspect,config} from './services.mjs'
 import {createServer} from 'node:http'
 import {readFileSync,statfsSync} from 'node:fs'
 import {homedir,freemem,totalmem,loadavg} from 'node:os'
-import {status,projects,retrieve} from './knowledge.mjs'
+import {status,projects,retrieve,readSource} from './knowledge.mjs'
 import {openMemory} from './memory.mjs'
 
 import {report} from './consensus.mjs'
@@ -9,7 +11,7 @@ import {generateLocal,rules} from './agents.mjs'
 import {agentStatus,createQueue} from './missions.mjs'
 
 process.umask(0o077)
-const modules=new Map(['panel.js','reader.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
+const modules=new Map(['panel.js','reader.js','sources.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const dir=homedir()+'/.myjarvis'
 const memory=openMemory(dir)
@@ -64,7 +66,7 @@ async function chat({project,action,question,en,semantic,analysis},send){
     const rows=snapshot.filter(r=>projects[project].includes(r.repo))
     if(analysis&&!rows.some(r=>!r.error&&!r.empty))return send({},409)
     const evidence=await retrieve(rows,question,semantic===true)
-    const notes=memory.list(project).slice(0,10).map(m=>(m.note?'Decision':m.done?'Done':'Task')+' · '+m.text).join('\n').slice(0,1600)
+    const notes=memory.list(project).slice(0,10).map(m=>(m.architecture?'Architecture':m.note?'Decision':m.done?'Done':'Task')+' · '+m.text).join('\n').slice(0,1600)
     const lang=en?'English':'Brazilian Portuguese'
     const messages=[{role:'system',content:rules+' Project: '+project+'. Respond in '+lang+'.'}]
     if(!analysis)for(const row of memory.history(project).slice(-3)){
@@ -96,10 +98,15 @@ async function post(req,send){
     if(input.length>(req.url==='/notes'?6000000:16000))return send({},413)
   }
   const data=JSON.parse(input)
+  if(req.url==='/services'&&Object.hasOwn(projects,data.project))return send(await inspect(data.project,snapshot,config(dir)))
+  if(req.url==='/source'&&Object.hasOwn(projects,data.project)){
+    try{return send(await readSource(snapshot.filter(r=>projects[data.project].includes(r.repo)),data.focus))}
+    catch{return send({},409)}
+  }
   if(req.url==='/missions'){
     try{return send(await queue.request(data))}
     catch(error){
-      const code=['full','expired','consent','snapshot','source','pending','outdated','noPatch','patch'].includes(error.message)?error.message:'invalid'
+      const code=['full','expired','consent','snapshot','source','pending','outdated','noPatch','patch','range','unavailable'].includes(error.message)?error.message:'invalid'
       return send({error:code},400)
     }
   }
@@ -133,6 +140,7 @@ createServer(async(req,res)=>{
       FROM missions m JOIN runs r ON r.mission=m.id WHERE m.created>=? ORDER BY m.id,r.id`).all(now-26*3600000)
     return send(rows.filter(r=>date.format(r.created)===date.format(now)))
   }
+  if(req.url==='/daily'&&req.headers['x-jarvis']==='1')return send(daily(memory.db,snapshot))
   if(req.url==='/report'&&req.headers['x-jarvis']==='1')return send(report(memory.db,snapshot))
   if(modules.has(req.url)){
     res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'})
@@ -152,5 +160,5 @@ createServer(async(req,res)=>{
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
   queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy)
-  console.log('MyJarvis 0.6 → http://127.0.0.1:4310')
+  console.log('MyJarvis 0.7 → http://127.0.0.1:4310')
 })

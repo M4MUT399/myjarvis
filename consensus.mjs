@@ -1,3 +1,4 @@
+import {citations} from './evidence.mjs'
 import {projects} from './knowledge.mjs'
 import {rules} from './agents.mjs'
 
@@ -11,7 +12,7 @@ export function synthesis(db,project,id,agent,en){
   const original=db.prepare(`SELECT m.*,s.kind,s.parent FROM missions m LEFT JOIN syntheses s ON s.mission=m.id
     WHERE m.project=? AND m.id=?`).get(project,id)
   if(!original||original.kind==='review')throw Error('source')
-  const parent=db.prepare('SELECT agent,answer,state FROM runs WHERE mission=? ORDER BY id')
+  const parent=db.prepare('SELECT agent,answer,state,mission FROM runs WHERE mission=? ORDER BY id')
   const runs=parent.all(id)
   if(original.kind==='consensus'&&runs.some(r=>r.agent===agent))throw Error('source')
   if(runs.some(r=>['queued','running'].includes(r.state)))throw Error('pending')
@@ -29,6 +30,16 @@ export function synthesis(db,project,id,agent,en){
   const material=[...complete]
   if(review)material.push(...parent.all(source.id).filter(r=>r.state==='done'))
   const perAnswer=Math.floor((local?6900:65000)/material.length)
+  const evidence=db.prepare('SELECT evidence FROM supplied WHERE mission=?')
+  const warnings=material.map(r=>{
+    const saved=evidence.get(r.mission)
+    const name=r.agent+' #'+r.mission
+    if(!saved)return name+' · legacy input with no citation registry'
+    const refs=citations(saved.evidence,r.answer,projects[project])
+    if(!refs.length)return name+' · no numbered citations'
+    const missing=refs.filter(c=>!c.line).map(c=>'['+c.id+']')
+    return missing.length?name+' · unregistered citations: '+missing.slice(0,25).join(', '):''
+  }).filter(Boolean)
   const prompt=[
     rules,
     'Project: '+project+'. Respond in '+(en?'English':'Brazilian Portuguese')+'.',
@@ -39,6 +50,7 @@ export function synthesis(db,project,id,agent,en){
     supplemental,
     ...material.map((r,i)=>'--- '+(review&&i===0?'CONSENSUS':'ANSWER')+' · '+r.agent+' ---\n'+shorten(r.answer,perAnswer)),
     '--- END OF DATA ---',
+    ...(warnings.length?['Local citation check (existence only). Verify these before relying on the claims:\n'+warnings.join('\n')]:[]),
     review?'Independently audit the synthesis against the original evidence and individual answers. Correct unsupported claims and identify omitted dissent.':
       'Produce an executive synthesis of the completed answers. Name contributors for each agreement and disagreement. Majority opinion is not evidence. Flag unsupported statements. Never equate an open PR to deployment.',
     'Use Markdown. Give a short recommendation first, then agreements, disagreements, evidence gaps and a prioritized seven-day plan. Cite original [numbers] and PRs only if supplied. Finish with 3 to 5 single-line tasks formatted "- [ ] Action — acceptance criterion". No execution or approval.'

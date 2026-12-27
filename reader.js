@@ -109,7 +109,7 @@ export function reader(t,save){
     dialog.showModal()
     dialog.scrollTop=0
   }
-  function response(host,title,text){
+  function response(host,title,text,checks){
     const tools=add(host,'div')
     tools.className='row responseTools'
     const body=add(host,'div')
@@ -135,7 +135,14 @@ export function reader(t,save){
       render(full)
       open(title,full)
     })
-    button(tools,'PDF',()=>printBody(title,body))
+    button(tools,'PDF',()=>{
+      if(!checks?.length)return printBody(title,body)
+      const copy=body.cloneNode(true)
+      add(copy,'h3',t('Referências citadas','Cited sources'))
+      add(copy,'p',t('Identificadores e trechos do pedido autorizado. Confira os fatos nas fontes originais.','Identifiers and excerpts from the approved request. Check claims against original sources.'))
+      for(const c of checks)add(copy,'p',c.line||'['+c.id+'] '+t('Sem fonte registrada','Missing source'))
+      printBody(title,copy)
+    })
     button(tools,t('+ Missão','+ Mission'),()=>{
       const selection=getSelection()
       const selected=body.contains(selection?.anchorNode)?selection.toString():''
@@ -174,5 +181,33 @@ export function reader(t,save){
     }
     open(t('Relatório executivo · 4 projetos','Executive report · 4 projects'),body)
   }
-  return {response,report}
+  function daily({day,projects}){
+    const body=document.createElement('div')
+    const ids=values=>values.map(n=>'#'+n).join(', ')||'—'
+    add(body,'p',t('Horário de Orlando. Comparação com a última coleta anterior a hoje. PRs integrados são uma amostra. Sair da lista de abertos não comprova integração.','Orlando time. Compared to the last snapshot before today. Merged PRs are sampled. Leaving the open list does not prove a merge.'))
+    for(const project of projects){
+      const card=add(body,'section')
+      card.className='reportProject'
+      add(card,'h3',project.project)
+      add(card,'p',project.done+t(' execuções concluídas · ',' completed runs · ')+project.failed+t(' com falha ou incompletas',' failed or incomplete'))
+      for(const r of project.repos){
+        add(card,'b',r.repo+' · '+(r.at?new Date(r.at).toLocaleString(undefined,{timeZone:'America/New_York'}):'—'))
+        if(r.status==='stale'){
+          add(card,'p',t('Sem consulta válida hoje. Clique em Atualizar GitHub.','No valid snapshot today. Refresh GitHub.'))
+          continue
+        }
+        add(card,'p',r.open+t(' PRs abertos · ',' open PRs · ')+r.shared+t(' caminhos compartilhados · integrados hoje ',' shared paths · merged today ')+ids(r.merged))
+        if(r.status==='ok')add(card,'p',t('Desde ','Since ')+r.since+' · '+(r.changed?t('commit mudou','commit changed'):t('mesmo commit','same commit'))+
+          t(' · entraram ',' · added ')+ids(r.added)+t(' · saíram ',' · removed ')+ids(r.removed))
+        else add(card,'p',r.status==='partial'?t('Consulta parcial. Confira as fontes.','Partial snapshot. Check sources.'):t('Primeiro dia de acompanhamento.','First tracking day.'))
+      }
+      if(project.pending.length){
+        add(card,'b',t('Pendências recentes','Recent open tasks'))
+        const list=add(card,'ul')
+        for(const task of project.pending)add(list,'li',task)
+      }
+    }
+    open(t('Resumo diário · ','Daily brief · ')+day,body)
+  }
+  return {response,report,daily}
 }

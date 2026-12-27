@@ -1,10 +1,10 @@
-# MyJarvis · 0.6
+# MyJarvis · 0.7
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
 
-## Atualizar da v0.3, v0.4 ou v0.5
+## Atualizar das versões 0.3 a 0.6
 
-Se quiser uma cópia legível das missões, clique em **Baixar resumo**. Pare o servidor manual com Control+C e rode no Terminal do Mac Mini.
+Se quiser uma cópia legível das missões, clique em **Baixar resumo**. Aguarde a fila terminar. Pare o servidor manual com Control+C e rode no Terminal do Mac Mini.
 
 ```sh
 cd ~/myjarvis
@@ -14,9 +14,35 @@ git pull --ff-only && node server.mjs
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 0.6 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 0.7 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
-## Consenso executivo · 0.6
+## Conferir uma fonte na versão 0.7
+
+1. Clique em **Atualizar GitHub**. O índice anterior e as missões antigas são preservados até a nova coleta. Aguarde o fim da fila antes de reiniciar para evitar interrupções.
+2. Em **Revline → Central de agentes → Consultar fontes**, procure `#144` para ler a descrição filtrada do PR integrado. Para conferir o SQL, volte à lista, busque `191_mascara` e selecione o arquivo. No commit `b0b19b23`, as linhas 314 a 321 mostram a configuração de `mask_route_points`. Confira a numeração na versão atual.
+3. Escolha o intervalo e clique em **Anexar à missão**. Apenas uma fonte direta fica selecionada de cada vez. O botão também marca a inclusão das amostras. Use **Remover** para descartar o anexo ou desmarque a inclusão de amostras para retirar ambos. Atualizar o índice ou trocar de projeto descarta a seleção.
+4. Escreva a missão, por exemplo “Compare a configuração da função no arquivo com os relatos dos PRs #133 e #144. Cite as linhas e diferencie o código da confirmação de implantação.” Clique em **Revisar missão**. Confira as linhas, os trechos adicionais e o destino. A consulta de fontes por si só não aciona agentes.
+5. Em uma nova resposta, expanda **Conferir referências**. O painel cruza os identificadores citados com as fontes da prévia autorizada. A checagem não prova a afirmação nem valida cada linha mencionada. No PDF individual, o rodapé traz trechos identificadores das fontes citadas. Confira o conteúdo antes de compartilhar. Missões anteriores à versão 0.7 não têm esse registro.
+6. Ao gerar consenso ou solicitar revisão, use a opção de incluir índice e anexo para aproveitar a seleção da Central. O anexo usa [F1] na missão, [G0] no consenso e [R0] na revisão. O consenso recebe alertas de citações sem correspondência ou registros antigos. Respostas e entradas longas podem ser abreviadas. Confira o marcador `shortened`.
+
+A consulta lê textos de tipos compatíveis de até 256.000 bytes, com exclusões para arquivos sensíveis, binários e links simbólicos. A versão do arquivo é conferida pelo identificador do conteúdo da árvore consultada. O texto vem do GitHub por demanda. O filtro de segredos é parcial. Linhas ocultadas aparecem como […]. O intervalo anexado aceita 3.600 caracteres com Qwen ou 36.000 só com agentes externos, incluindo a numeração. Para intervalos maiores, reduza a seleção. A prévia de uma missão local reserva parte do orçamento do índice para o anexo e a memória.
+
+## Memória e resumo diário
+
+Em **Missões e decisões**, use **Arquitetura** para registrar tecnologias e decisões estruturais. Na Central, **Incluir memória do projeto** acrescenta até 12 registros em aberto, priorizando arquitetura e depois os mais recentes, com até 1.200 caracteres com Qwen ou 4.500 só com agentes externos. O envio é opcional. As informações incluídas permanecem no texto autorizado mesmo que a nota original seja apagada depois.
+
+Clique em **Resumo diário** para ver os quatro projetos no horário de Orlando, atividades concluídas, falhas, três pendências recentes por projeto e diferenças em relação à coleta de um dia anterior. Atualize o GitHub nos dias de uso. O primeiro dia estabelece a referência. O resumo é gerado sob demanda, sem agendar mensagens, chamar modelos ou consultar provedores em segundo plano.
+
+## Supabase e Vercel opcionais
+
+No Mac, rode `cd ~/myjarvis && node connect.mjs` para configurar uma conexão por vez. Escolha o projeto e o serviço. O assistente também permite remover ou substituir conexões. Use somente credenciais com escopo mínimo. Cole o token apenas no campo oculto do Terminal. Nunca envie tokens pelo chat nem os salve no repositório.
+
+- **Supabase** exige o repositório com as migrações, o Project Ref e um token da Management API com leitura de banco restrita ao projeto. Não use a senha do banco nem chaves de aplicativo. O painel consulta o histórico de migrações e envia uma consulta fixa ao endpoint de leitura para contar tabelas e views visíveis no esquema public. A comparação por número usa arquivos SQL em supabase/migrations da branch padrão. Uma divergência pede conferência manual. Histórico e nomes de arquivo não demonstram a definição efetiva de funções nem autorizam reaplicação.
+- **Vercel** exige Project ID, Team ID para projetos de equipe e token de acesso com permissão para listar deployments. O painel consulta até cinco resultados. READY indica build pronto. A promoção e o tráfego em produção precisam de confirmação separada.
+
+O assistente grava tokens em texto local em `~/.myjarvis/services.json`, modo 600, fora do SQLite. Proteja o Mac e as cópias dessa pasta. O servidor rejeita arquivos com proprietário diferente, links simbólicos ou acesso de grupo ou terceiros. A conexão do ChatGPT não transfere credenciais para o Mac. Em **Evidências → Supabase · Vercel → Consultar serviços**, veja o resultado da consulta manual. Resultados e credenciais ficam fora das solicitações dos agentes. A aplicação não possui operação de escrita nesses serviços.
+
+## Consenso executivo · 0.7
 
 1. Clique em **Atualizar GitHub**. Abra uma missão na **Fila e histórico** com pelo menos duas respostas concluídas e nenhuma execução em andamento. Missões da v0.5 também funcionam. Respostas incompletas, canceladas ou com falha não entram no consenso.
 2. Confira o agente selecionado (Codex por padrão). **Incluir índice atual do GitHub** adiciona dados do último índice local do projeto, identificados por referências G, separadas das referências numéricas do pedido original. Confira a data de coleta. A opção começa desmarcada.
@@ -27,7 +53,7 @@ Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myja
 
 As respostas aceitam um subconjunto de Markdown com títulos, listas, tabelas, ênfase e código. HTML embutido é exibido como texto. **Copiar** usa o Markdown original. Para exportar, use **PDF** na resposta ou **Imprimir / PDF** no relatório e escolha **Salvar como PDF** na janela de impressão. Não compartilhe o arquivo sem conferir dados privados.
 
-## Central de agentes · 0.6
+## Central de agentes · 0.7
 
 1. Escolha um projeto. O padrão é apenas Qwen local, sem anexos. Para um teste curto, peça "Responda em português com a palavra pronto". Clique em **Revisar missão** e confira a prévia.
 2. Marque **Incluir amostras do GitHub** para acrescentar trechos do índice do projeto. A central usa recuperação textual. Não inclui automaticamente chat nem notas. O botão **Revisar** em uma missão copia o texto dela para o rascunho. Confira os dados privados e as datas antes de enviar.
@@ -66,7 +92,7 @@ node server.mjs
 
 As consultas GraphQL e REST são de leitura. O índice persiste o último resultado bem-sucedido por repositório. Uma falha pode deixar dados antigos. Confira a data antes de decidir. Não há atualização em segundo plano. O filtro exclui caminhos ocultos, exceto workflows, e alguns diretórios gerados e nomes sensíveis. Árvores truncadas, arquivos fora do padrão e zeros não comprovam ausência de uma funcionalidade. O painel não executa testes, migrations, merges ou deploys.
 
-O índice de nomes vem da árvore recursiva da branch padrão. Apenas alguns arquivos de até 150 KB fornecem trechos e marcadores, por exemplo README, manifests, entrada do app, login, autenticação, documentação, migration, teste e workflow. A consulta pagina todos os PRs abertos e amostra até oito issues por repositório. A prévia mostra quantos títulos de PRs couberam no contexto e destaca rascunhos. A descrição é parcial e representa o relato do autor, sem confirmar implantação. A comparação usa até 30 caminhos por PR com adições e exclusões por arquivo. Sobreposição não comprova conflito. O chat usa até 7.500 caracteres de fontes. Na central, o orçamento para o índice é de 9.200 caracteres com Qwen (6.800 quando há diff), 22.000 com Claude ou 26.000 com Codex sozinho. Ao comparar agentes vale o menor limite para que recebam o mesmo texto.
+O índice de nomes vem da árvore recursiva da branch padrão. Apenas alguns arquivos de até 150 KB fornecem trechos e marcadores, por exemplo README, manifests, entrada do app, login, autenticação, documentação, migration, teste e workflow. A consulta pagina todos os PRs abertos e amostra até oito issues por repositório. A prévia mostra quantos títulos de PRs couberam no contexto e destaca rascunhos. O índice inclui descrições filtradas e até 15 PRs integrados por repositório, ordenados pela última atualização. Os agentes recebem trechos selecionados. A descrição representa o relato do autor, sem confirmar implantação. A comparação pagina os arquivos de PRs abertos, até o limite de 3.000 arquivos da API. Falhas e mudanças de versão podem deixar dados parciais. Sobreposição não comprova conflito. O chat usa até 7.500 caracteres de fontes. Na central, o orçamento para o índice é de 9.200 caracteres com Qwen (6.800 quando há diff), 22.000 com Claude ou 26.000 com Codex sozinho. Ao comparar agentes vale o menor limite para que recebam o mesmo texto.
 
 **Amostra de diff** fica disponível ao marcar **Incluir amostras do GitHub** numa nova missão. Selecione um PR na lista. O servidor lê alterações por demanda, confere se o PR está aberto e se o commit corresponde ao índice. Atualize o GitHub se a branch mudou. São trechos parciais, limitados a 2.400 caracteres com Qwen ou 10.000 só com agentes externos. O filtro exclui vários tipos de arquivo, linhas suspeitas, arquivos sem patch textual e contexto sem mudanças. Não é uma revisão integral. Confirme quais trechos entraram na prévia antes de enviar.
 
@@ -90,4 +116,4 @@ Depois de testar manualmente, pare o servidor com Control+C e rode `node login.m
 
 ## Testes
 
-`node test.mjs && node agents.test.mjs && node consensus.test.mjs` usa dados temporários e respostas simuladas sem acessar seus repositórios ou consumir cota.
+`node --test --test-isolation=none *.test.mjs test.mjs` usa dados temporários e respostas simuladas sem acessar seus repositórios ou consumir cota.

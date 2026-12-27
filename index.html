@@ -99,11 +99,23 @@ tbody tr:nth-child(odd),tr:nth-child(odd) td{background:#152433}
   #paper tr{break-inside:avoid}
   #paper h3,#paper h4,#paper h5{break-after:avoid}
 }
+#sourceList{max-height:48vh;overflow:auto;margin-top:14px}
+#sourceList button{display:block;text-align:left;overflow-wrap:anywhere;width:100%;background:#14222e;margin:5px 0}
+#findSource{width:100%}#sourceRead input{width:94px}#sourceBody{background:#090f18;padding:12px;max-height:40vh;font:13px/1.55 monospace}
+#focus:not([hidden]){display:flex;align-items:center;gap:12px;padding:12px 0}
+#focusName{overflow-wrap:anywhere;color:#79ecd2;flex:1}
+.checks{margin-top:12px;font-size:13px;overflow-wrap:anywhere}
+.checks p{margin:6px 0}
+#sourceName{overflow-wrap:anywhere}
+#services{margin:12px 0;overflow-wrap:anywhere}
+#serviceResults{max-height:350px;overflow:auto}
+#serviceResults h3{font-size:16px;margin:18px 0 6px}
+#serviceResults p{margin:6px 0;font-size:14px}
 </style>
 <main>
 <header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
 <div id="clock"></div>
-<div class="row"><h1 id="headline"></h1><button class="push" id="report"></button><button class="primary" id="brief"></button></div>
+<div class="row"><h1 id="headline"></h1><button class="push" id="daily"></button><button id="report"></button><button class="primary" id="brief"></button></div>
 <div role="status" id="notice"></div>
 <nav></nav>
 <article id="center">
@@ -117,15 +129,25 @@ tbody tr:nth-child(odd),tr:nth-child(odd) td{background:#152433}
 <textarea id="missionText" rows="2" maxlength="1500"></textarea>
 <div class="row">
 <label><input type="checkbox" id="attach"> <span id="attachLabel"></span></label>
+<button id="browseSource"></button>
+<label><input type="checkbox" id="useMemory"> <span id="memoryLabel"></span></label>
 <select id="patch" hidden></select>
 <select id="priority"><option value="0">Normal</option><option value="1"></option></select>
 <button class="primary push" id="review"></button>
 </div>
+<div id="focus" hidden><small id="focusName"></small><button id="forgetSource"></button></div>
 <div id="agentError" role="alert"></div>
 <div class="row queue"><b id="historyTitle"></b><small id="queueCount"></small>
 <button class="push" id="newer" disabled></button><button id="older" disabled></button></div>
 <div id="jobs"></div>
 </article>
+<dialog id="sources" aria-labelledby="sourceTitle">
+<div class="row"><strong id="sourceTitle"></strong><button class="push" id="sourceClose"></button></div>
+<div id="sourceSelect"><p id="sourceInfo"></p><input type="text" id="findSource" maxlength="150"><div id="sourceList"></div></div>
+<div id="sourceRead" hidden><p id="sourceName"></p><pre id="sourceBody" tabindex="0"></pre>
+<p id="lineTip"></p><div class="row"><button id="sourceBack"></button><span id="lineLabel"></span>
+<input id="fromLine" aria-label="L1" type="number" min="1" required>–<input id="toLine" aria-label="L2" type="number" min="1" required>
+<button class="primary push" id="useSource"></button></div></div></dialog>
 <dialog id="preview" aria-labelledby="reviewTitle">
 <h2 id="reviewTitle"></h2><b id="dest"></b>
 <pre id="previewText" tabindex="0"></pre>
@@ -137,6 +159,7 @@ tbody tr:nth-child(odd),tr:nth-child(odd) td{background:#152433}
 <article class="facts">
 <div class="row"><strong id="evidenceTitle"></strong><small class="push" id="updated"></small></div>
 <div id="facts"></div>
+<details id="services"><summary>Supabase · Vercel</summary><p id="serviceHelp"></p><button id="inspect"></button><div id="serviceResults" role="status"></div></details>
 <details id="browse"><summary id="searchTitle"></summary><input id="lookup" type="text" maxlength="120"><div id="matches"></div></details>
 </article>
 <section>
@@ -226,7 +249,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.6'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  0.7'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -254,8 +277,11 @@ function facts(){
       const signals=[...new Set(s.text.match(/supabase\.auth\.\w+/g)||[])]
       sourceLink(host,r,s.path,r.repo+'/'+s.path+(signals.length?' · '+signals.slice(0,3).join(', '):'')+' ↗')
     }
-    for(const o of r.overlap.slice(0,4)){
-      node('p',r.repo+' · '+o.path+t(' alterado em ',' changed in ')+o.ids.map(i=>'PR #'+i).join(', ')+t(' · revisar sobreposição',' · review overlap'),host)
+    const more=node('details','',host)
+    more.hidden=!r.overlap.length
+    node('summary',r.repo+' · '+r.overlap.length+t(' caminhos compartilhados entre PRs',' shared paths across PRs'),more)
+    for(const o of r.overlap){
+      node('p',r.repo+' · '+o.path+t(' alterado em ',' changed in ')+o.ids.map(i=>'PR #'+i).join(', ')+t(' · revisar sobreposição',' · review overlap'),more)
     }
   }
   search()
@@ -340,7 +366,7 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#local').textContent=t('Espaço local · 0.6','Local workspace · 0.6')
+  $('#local').textContent=t('Espaço local · 0.7','Local workspace · 0.7')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')
@@ -361,7 +387,7 @@ function render(){
   facts()
   $('#semanticLabel').textContent=t('Busca semântica opcional · nomic-embed-text','Optional semantic search · nomic-embed-text')
   $('#project').textContent=current+' / '+t('Missões e decisões','Missions & decisions')
-  const labels=[t('Missão','Mission'),t('Decisão','Decision')]
+  const labels=[t('Missão','Mission'),t('Decisão','Decision'),t('Arquitetura','Architecture')]
   const kind=$('#kind')
   const index=kind.selectedIndex
   kind.replaceChildren(...labels.map(v=>new Option(v)))
@@ -375,7 +401,7 @@ function render(){
   for(const m of data[current]){
     const row=node('div','',$('#items'))
     row.className='entry'
-    if(m.note)node('small',labels[1],row)
+    if(m.note)node('small',labels[m.architecture?2:1],row)
     else{
       const box=node('input','',row)
       box.type='checkbox'
@@ -414,11 +440,16 @@ function render(){
       [r.language,r.issues+' issues',r.prs+' PRs',t('Ver fontes','Sources')].filter(Boolean).join(' · ')
     node('summary',title,d).style='cursor:pointer;color:#79ecd2'
     if(!r.sources.length&&!r.empty)node('p',t('Sem amostras nos caminhos consultados.','No samples at checked paths.'),d)
-    for(const x of [...r.items,...r.sources]){
+    for(const x of [...r.items,...r.merged||[],...r.sources]){
       const link=node('a',x.path||x.type+' #'+x.number+' · '+x.title,d)
       link.href=a.href+(x.path?'/blob/'+r.sha+'/'+x.path.split('/').map(encodeURIComponent).join('/'):(x.type==='PR'?'/pull/':'/issues/')+x.number)
-      if(x.base)node('p',(x.draft?t('Rascunho · destino ','Draft · base '):t('PR aberto · destino ','Open PR · base '))+x.base+' · '+x.head,d)
-      if(x.description)node('p',t('Relato do autor · ','Author report · ')+x.description,d)
+      if(x.mergedAt)node('p',t('Integrado em ','Merged on ')+x.mergedAt.slice(0,10)+' → '+x.base,d)
+      else if(x.base)node('p',(x.draft?t('Rascunho · destino ','Draft · base '):t('PR aberto · destino ','Open PR · base '))+x.base+' · '+x.head,d)
+      if(x.description){
+        const desc=node('details','',d)
+        node('summary',t('Relato do autor','Author report'),desc)
+        node('pre',x.description,desc)
+      }
       if(x.files)node('p',x.files.length+'/'+x.changed+' · '+x.files.map(f=>f.path+' +'+f.additions+' −'+f.deletions).join(' · '),d)
       link.target='_blank'
       link.rel='noopener'
@@ -435,7 +466,7 @@ $('form').onsubmit=async e=>{
   const text=$('#task').value.trim()
   if(!text)return
   const project=current
-  if(await save('add',{text,note:$('#kind').selectedIndex===1})&&current===project&&$('#task').value.trim()===text)$('#task').value=''
+  if(await save('add',{text,note:$('#kind').selectedIndex!==0,architecture:$('#kind').selectedIndex===2})&&current===project&&$('#task').value.trim()===text)$('#task').value=''
 }
 $('#lang').onclick=()=>{en=!en;localStorage.lang=en?'en':'pt';render();health()}
 $('#sync').onclick=async()=>{
@@ -462,7 +493,7 @@ $('#brief').onclick=async()=>{
   else if(!runs.length)lines.push(t('Sem missões hoje','No missions today'))
   else for(const r of runs)lines.push([r.project,'#'+r.id,r.agent,r.state,(r.tokens??'—')+' tokens'].join(' · '))
   for(const [name,list] of Object.entries(data)){
-    lines.push('',name,...list.map(m=>(m.note?t('Decisão: ','Decision: '):m.done?'[x] ':'[ ] ')+m.text))
+    lines.push('',name,...list.map(m=>(m.architecture?t('Arquitetura · ','Architecture · '):m.note?t('Decisão: ','Decision: '):m.done?'[x] ':'[ ] ')+m.text))
   }
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain'}))
