@@ -1,7 +1,11 @@
-import {neuralEngine,neuralWorker,voices} from './neural.mjs'
-import {prepareChat,spokenReply,voicePrompt,retryPrompt,echoSources,usableHistory,voiceContext} from './conversation.mjs'
+import {neuralEngine,neuralWorker,voices,naturalEngine,naturalVoices,fastEngine,fastVoices} from './neural.mjs'
+import {quickReply,overview as allProjects,working} from './quick.mjs'
+import {prepareChat,stopPreparing,projectPrefix,noAction,spokenReply,voicePrompt,retryPrompt,echoSources,usableHistory,voiceContext} from './conversation.mjs'
 import {speechEngine,voiceEndpoint,recognize} from './voice.mjs'
 import {usage,cpuSample,recentRuns} from './telemetry.mjs'
+import {createActions} from './actions.mjs'
+import {openDesktop} from './desktop.mjs'
+import {createMac} from './mac.mjs'
 import {setTimeout as wait} from 'node:timers/promises'
 import {staging} from './staging.mjs'
 import {development} from './development.mjs'
@@ -29,6 +33,16 @@ const stagePage=readFileSync(new URL('./homologacao.html',import.meta.url),'utf8
 const dir=homedir()+'/.myjarvis'
 const neural=()=>neuralEngine(dir)
 const worker=neuralWorker(neural)
+// Uses about 2 GB, so it only runs while its voice is chosen and leaves sooner.
+const natural=()=>naturalEngine(dir)
+const naturalWorker=neuralWorker(natural,'./natural.py',180000)
+const fast=()=>fastEngine(dir)
+const fastWorker=neuralWorker(fast,'./fast.py')
+// Each optional voice: its worker, whether it is installed and its cover.
+function optional(voice){
+  if(Object.hasOwn(fastVoices,voice))return {cover:fastVoices[voice],installed:fast,worker:fastWorker}
+  if(Object.hasOwn(naturalVoices,voice))return {cover:naturalVoices[voice],installed:natural,worker:naturalWorker}
+}
 const speech=()=>neural()||speechEngine(dir)
 const listen=voiceEndpoint(speech,async(engine,pcm,en,signal)=>{
   if(!engine.python)return recognize(engine,pcm,en,signal)
@@ -61,6 +75,14 @@ function overview(){
 const repositories=Object.values(projects).flat()
 let snapshot=repositories.map(memory.cached).filter(Boolean)
 let refresh,busy=false,queue,checks
+const actions=createActions({db:memory.db,memory,queue:()=>queue,snapshot:()=>snapshot,
+  // Same lock as the chat: one local generation at a time on this Mac.
+  async think(body,en){
+    if(busy||queue.localBusy())throw Error('busy')
+    busy=true
+    try{return await generateLocal(body,en,AbortSignal.timeout(45000))}finally{busy=false}
+  }})
+const mac=createMac({write:actions.write,log:actions.log})
 const day=86400000
 setInterval(()=>{try{memory.backup()}catch{console.warn('Backup failed')}} ,day).unref()
 
@@ -121,7 +143,17 @@ async function chat({project,action,question,en,semantic,analysis,spoken},send,r
     if(voice){
       // Spoken turns: question as its own message, project data only when asked about.
       const notes=memory.list(project)
-      const {scoped,history}=voiceContext(question,usableHistory(memory.history(project),notes))
+      const past=memory.history(project)
+      const quick=en?null:working(question,()=>memory.db.prepare("SELECT count(*) n FROM runs WHERE state IN ('queued','running')").get().n)||
+        allProjects(question,Object.keys(projects).map(name=>({name,repos:projects[name],rows:snapshot.filter(r=>projects[name].includes(r.repo)),
+          tasks:memory.list(name).filter(m=>!m.note&&!m.architecture&&!m.done).length})))||quickReply(question,{project,rows,repos:projects[project],previous:past.at(-1)?.question})
+      if(quick){
+        emit(quick.answer)
+        memory.record(project,question,quick.answer,{text:'',refs:quick.refs,mode:'text'})
+        return res.end(JSON.stringify({rows:memory.history(project)})+'\n')
+      }
+      const {scoped,history}=voiceContext(question,usableHistory(past,notes))
+      if(!scoped)stopPreparing()
       // Retrieval for a follow-up also uses the question it continues.
       const evidence=scoped?await retrieve(rows,question+' '+(history.at(-1)?.question||''),false,2300):{text:'',refs:[],mode:'text'}
       const sources=echoSources(question,history,notes)
@@ -131,8 +163,15 @@ async function chat({project,action,question,en,semantic,analysis,spoken},send,r
       try{
         result=await spokenReply(voicePrompt(input),en,abort.signal,emit,undefined,sources)
       }catch(error){
-        if(error.message!=='echo'||abort.signal.aborted)throw error
-        result=await spokenReply(retryPrompt(input),en,abort.signal,emit,undefined,sources)
+        if(!['echo','pledge'].includes(error.message)||abort.signal.aborted)throw error
+        try{
+          if(error.message==='pledge')throw error
+          result=await spokenReply(retryPrompt(input),en,abort.signal,emit,undefined,sources)
+        }catch(last){
+          if(last.message!=='pledge')throw last
+          result={answer:noAction(en)}
+          emit(result.answer)
+        }
       }
       if(abort.signal.aborted)return
       memory.record(project,question,result.answer,evidence)
@@ -222,20 +261,44 @@ async function post(req,send,res){
     }
   }
   if(req.url==='/notes')return send(memory.notes(data))
+  if(req.url==='/actions'){
+    try{return send((Object.hasOwn(projects,data.project)&&await mac.request(data))||await actions.request(data))}
+    catch(e){return send({error:e.message==='busy'?'busy':'failed'},e.message==='busy'?429:400)}
+  }
+  if(req.url==='/desktop'){
+    try{return send(await openDesktop())}
+    catch(e){return send({error:e.message==='missing'?'missing':'failed'},e.message==='missing'?404:503)}
+  }
   if(req.url==='/prepare'){
     if(neural())worker.start()
-    if(!busy&&!queue.localBusy())prepareChat()
+    const extra=optional(data.voice)
+    if(extra?.installed())extra.worker.start()
+    if(!busy&&!queue.localBusy()){
+      let messages=[]
+      if(Object.hasOwn(projects,data.project)){
+        const {project}=data,rows=snapshot.filter(r=>projects[project].includes(r.repo))
+        const {text}=await retrieve(rows,'',false,2300)
+        messages=projectPrefix({project,notes:memory.list(project),evidence:text,en:data.en===true})
+      }
+      if(!busy)prepareChat(messages)
+    }
     return send({ok:true})
   }
   if(req.url==='/speak'){
     if(!neural())return send({},503)
-    if(!voices.includes(data.voice)||typeof data.text!=='string'||!data.text.trim()||data.text.length>340)return send({},400)
+    const extra=optional(data.voice),pace=data.pace??1.2
+    if(typeof pace!=='number'||!(pace>=.9&&pace<=1.5))return send({},400)
+    if(!extra&&!voices.includes(data.voice)||typeof data.text!=='string'||!data.text.trim()||data.text.length>340)return send({},400)
     const controller=new AbortController()
     res.once('close',()=>controller.abort())
     try{
-      const {audio}=await worker.run({voice:data.voice,text:data.text},controller.signal)
+      let result
+      if(extra?.installed())try{result=await extra.worker.run({voice:data.voice,text:data.text,pace},controller.signal)}catch{}
+      if(controller.signal.aborted)return
+      result??=await worker.run({voice:extra?.cover||data.voice,text:data.text,pace},controller.signal)
+      const {audio,rate=24000}=result
       if(res.destroyed)return
-      res.writeHead(200,{'Content-Type':'application/octet-stream'})
+      res.writeHead(200,{'Content-Type':'application/octet-stream','X-Audio-Rate':String(rate)})
       res.end(Buffer.from(audio,'base64'))
     }catch{if(!res.destroyed)send({},503)}
     return
@@ -245,7 +308,7 @@ async function post(req,send,res){
 }
 createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
   const send=(value,code=200)=>{
     res.writeHead(code,{'Content-Type':'application/json'})
     res.end(JSON.stringify(value))
@@ -269,7 +332,7 @@ createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'private, max-age=3600'})
     return res.end(city)
   }
-  if(req.url==='/voice'&&req.headers['x-jarvis']==='1')return send({ready:!!speech(),neural:!!neural()})
+  if(req.url==='/voice'&&req.headers['x-jarvis']==='1')return send({ready:!!speech(),neural:!!neural(),natural:!!neural()&&!!natural(),fast:!!neural()&&!!fast()})
   if(req.url==='/activity'&&req.headers['x-jarvis']==='1')return send(recentRuns(memory.db))
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.url==='/day'&&req.headers['x-jarvis']==='1'){
@@ -302,5 +365,5 @@ createServer(async(req,res)=>{
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
   queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id),board,dev)
-  console.log('MyJarvis 1.5.0 → http://127.0.0.1:4310')
+  console.log('MyJarvis 1.6.0 → http://127.0.0.1:4310')
 })

@@ -35,7 +35,8 @@ def reply(req):
         return {'text': ' '.join(p.text.strip() for p in parts)}
     if req.get('voice') not in ('pm_alex', 'pf_dora', 'pm_santa'):
         raise ValueError('voice')
-    audio, rate = speaker.create(req['text'], voice=req['voice'], lang='pt-br')
+    audio, rate = speaker.create(req['text'], voice=req['voice'], lang='pt-br',
+                                 speed=min(1.5, max(0.7, req.get('pace', 1.2) / 1.2)))
     if rate != 24000 or not 0 < len(audio) <= 24000 * 40:
         raise ValueError('audio')
     pcm = (np.clip(audio, -1, 1) * 32767).astype('<i2').tobytes()

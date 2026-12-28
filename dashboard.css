@@ -29,6 +29,7 @@ main:not(#stagePilotPage){padding:0 0 35px;width:auto;margin:0 0 0 var(--rail)}
 #mast #openStage{background:transparent;border-color:transparent}
 #openStage svg:last-child{width:14px}
 #mast button:hover,#mast #openStage:hover,#workspace button:hover,#period:hover{color:white;border-color:#4e98e5;background:#132a44}
+@media(max-width:1210px){#mast #desktopOpen span{display:none}#mast #desktopOpen{padding:0 9px}}
 #mast #sync,.primary{color:white;background:linear-gradient(160deg,#137efa,#0756d7);border-color:#308cfb}
 #mast #sync:hover,.primary:hover{color:white;background:#157ffd}
 #mast #sync:disabled svg{animation:turn 1.5s linear infinite}
@@ -234,3 +235,5 @@ main:not(#stagePilotPage){padding:0 0 35px;width:auto;margin:0 0 0 var(--rail)}
 @media(max-width:960px){#mast #voiceOpen{margin-left:auto}#mast #openStage{margin-left:0}}
 @media(max-width:760px){#mast #voiceOpen{padding:0 9px}#voiceBox{padding:16px}#talkActions button,#voiceTest{padding:11px}#chat{gap:6px}#chat input[type=text]{min-width:84px}#talkHere{padding:11px}}
 @media(max-width:380px){#mast #voiceOpen span{display:none}#mast #voiceOpen{padding:0 7px}#talkActions button,#voiceTest{font-size:12px}#continuous{font-size:13px}}
+#offerImage{display:block;max-width:100%;max-height:150px;margin:0 0 11px;border-radius:9px;border:1px solid #367198}
+#offerImage[hidden]{display:none}

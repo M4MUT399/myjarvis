@@ -34,6 +34,12 @@ export function voiced(pcm){
   }
   return false
 }
+// Requests that may bring another app to the front of this page.
+export const macCue=phrase=>/^(?:(?:por favor|please|agora|entao|pode|voce pode) )*(?:abr[aeio]\w*|inici[ae]|open|start|rol[ae]|rolar|cole|desc[ae]|descer|sub[aei]|subir|scroll|digit[ae]|digitar|type|cli[cq]u?[ae]?|clicar|click|descrev[ae]|describe|(?:lei?a|le|olh[ae]|read|look)\b.* (?:tela|screen)|(?:o que|oque|what)\b.* (?:tela|screen))\b/.test(simple(phrase))
+export const aboutWork=raw=>{
+  const s=simple(raw)
+  return s.length<=110&&/\b(?:voce|vc) (?:ja )?(?:esta|ta) (?:ja )?(?:fazendo|executando|trabalhando|rodando)\b/.test(s)
+}
 export function intent(raw){
   const start=raw.trim().match(/^(?:((?:oi|ok|ei|hey|oh|al[oô]|ol[aá])\s*[,!.]?[ ]*)|(?:e|ah|ahn|hum)\s*[,.]?\s+)?(?:my[ ]?)?(?:jarr?vis|j[aá]rves|jadvis|jervis|jardis|charvis)\b[\s.,!?:-]*/i)
   const phrase=start?raw.trim().slice(start[0].length):raw.trim()
@@ -47,12 +53,19 @@ export function intent(raw){
     const label=nav[1].replaceAll(' ','')
     const project=new Map([['revline','Revline'],['revelini','Revline'],['rivlini','Revline'],['goxl','Goxl'],['goexele','Goxl'],['goco','Goxl'],['myharborly','My Harborly'],['harborly','My Harborly'],['2mt','2MT'],['doismt','2MT'],['doisemete','2MT']]).get(label)
     if(project)return {type:'project',project}
+    if(/^(?:opensky|openskai|openscai|openski|skydive|skaidive|scaidaive|controledomac|controledocomputador|maccontrol)$/.test(label))return {type:'desktop'}
     const target=new Map([['dashboard','mast'],['painel','mast'],['agentes','center'],['centraldeagentes','center'],['agents','center'],['homologacao','staging'],['centraldehomologacao','staging'],['staging','staging'],['auditoria','auditPanel'],['audit','auditPanel'],['missoes','tasks'],['missions','tasks'],['chat','assistant']]).get(label)
     if(target)return {type:'navigate',target}
   }
   const task=phrase.match(/^(?:(?:crie|cria|criar|registre|registra|registrar|adicione|adiciona|adicionar|anote|anota|anotar)\s+(?:uma\s+)?(?:miss[aã]o|tarefa)|(?:create|add) (?:a )?(?:task|mission))\b[\s,:.\-]+(.+)$/iu)
   if(task&&task[1].trim())return {type:'task',text:task[1].trim()}
   if(/^(?:(?:liste|listar|quais sao|leia|ler|mostre|quais|list|read) )?(?:(?:as |my |minhas |as minhas ))?(?:pendencias|(?:missoes|tarefas)(?: pendentes)?|pending tasks)$/.test(key))return {type:'pending'}
+  // About Jarvis' own speech only: "sua voz está muito devagar", "fale mais rápido".
+  if(key.length<110&&/^(?:(?:por favor|entao|mas|agora|voce) )*(?:(?:pode|poderia|quero que voce|preciso que voce) )?(?:fale|fala|falar|falando)\b|\b(?:a|sua) voz\b|\bvoce (?:esta |ta )?(?:fala|falando)\b/.test(key)){
+    if(/\bmais (?:devagar|lent[oa]|calma|pausad\w+)|\b(?:muito|tao) rapid[oa]|\brapid[oa] demais/.test(key))return {type:'pace',step:-1}
+    if(/\bmais (?:rapid[oa]|depressa|acelerad[oa])|\b(?:muito|tao) (?:devagar|lent[oa])|\b(?:devagar|lent[oa]) demais|\baceler[ae]\b/.test(key))return {type:'pace',step:1}
+  }
+  if(key.length<140&&/^(?:(?:agora|entao|bom|por favor|eu|voce) )*(?:(?:quero|queria|preciso|vamos|pode)(?: que voce)? )?(?:sai|saia|sair|feche|fecha|fechar) d?[oe]?s?t?e? ?projeto\b/.test(key))return {type:'leave'}
   return {type:'ask',question:phrase||raw}
 }
 export function plain(text){

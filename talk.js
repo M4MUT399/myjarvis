@@ -1,8 +1,8 @@
 import {orbit} from './dashboard.js'
-import {intent,localVoices,detector,segments,promptNames,sentences} from './voice-utils.js'
+import {aboutWork,intent,macCue,localVoices,detector,segments,promptNames,sentences} from './voice-utils.js'
 
 const mic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>'
-export function talk({state,t,headers,ask,add,project}){
+export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
   const el=id=>document.getElementById(id)
   const box=el('voiceBox'),main=el('voiceMain'),end=el('voiceEnd'),again=el('voiceRepeat')
   const text=el('voiceText'),reply=el('voiceReply'),select=el('voiceChoice'),test=el('voiceTest')
@@ -11,14 +11,20 @@ export function talk({state,t,headers,ask,add,project}){
   el('voiceOrb').innerHTML=orbit('voice-blue')
   for(let i=0;i<32;i++)bars.append(document.createElement('i'))
   let turn=0,mode='idle',stream,ctx,processor,controller,alarm,chunkEnd,utterance,lang,voices=[]
-  let neural=false,output,playing,waited=false,detail=''
+  let neural=false,natural=false,fast=false,output,playing,waited=false,detail=''
+  // One spoken proposal at a time. The server holds it and decides if it is valid.
+  let offer=null,asked=0,offerEnd
+  // A request about the Mac puts another app in front. The dialog stays open
+  // behind it only until that request ends, and hears only its answer.
+  let away=false
+  const notices=[]
   const cut=el('voiceInterrupt')
   function unlock(){
     if(!window.AudioContext)return
     if(!output||output.state==='closed')output=new AudioContext()
     output.resume().catch(()=>{})
   }
-  const valid=id=>id===turn&&box.open&&!document.hidden
+  const valid=id=>id===turn&&box.open&&(!document.hidden||away)
   function release(){
     clearTimeout(alarm)
     if(processor){processor.port.onmessage=null;processor.disconnect();processor=null}
@@ -36,15 +42,22 @@ export function talk({state,t,headers,ask,add,project}){
     if(playing){playing.onended=null;playing.stop();playing=null}
     if(utterance){utterance=null;synth.cancel()}
   }
+  function drop(tell=true){
+    clearTimeout(offerEnd)
+    if(offer&&tell)action({action:'cancel',project:offer.project,token:offer.token}).catch(()=>{})
+    offer=null;asked=0
+    el('offerImage').hidden=true;el('offerImage').removeAttribute('src')
+  }
   function show(stage,message){
     box.dataset.stage=stage
     el('core').dataset.stage=stage
     mode=stage
     el('voiceState').textContent=message
     const active=['record','waiting','transcribing','thinking','speaking'].includes(stage)
-    const task=stage==='task'
+    const task=!!offer
     el('taskOffer').hidden=!task
-    main.hidden=(active&&stage!=='record')||task
+    el('voiceSave').disabled=el('voiceDiscard').disabled=['transcribing','thinking'].includes(stage)
+    main.hidden=active&&stage!=='record'
     main.textContent=stage==='record'?t('Enviar agora','Send now'):t('Falar','Speak')
     cut.hidden=stage!=='speaking'&&stage!=='thinking'
     end.hidden=!active
@@ -59,6 +72,8 @@ export function talk({state,t,headers,ask,add,project}){
       t('Sem voz local em português. Instale uma voz brasileira em Acessibilidade no Mac e reabra o navegador. As respostas aparecem em texto.','No local English voice. Install one in Mac Accessibility and restart your browser. Replies will appear as text.')
   }
   function close(){
+    drop()
+    away=false
     interrupt()
     hands.checked=false
     output?.close().catch(()=>{});output=null
@@ -80,25 +95,34 @@ export function talk({state,t,headers,ask,add,project}){
     test.textContent=t('Testar voz','Test voice')
     el('handsLabel').textContent=t('Continuar ouvindo depois de cada resposta','Listen after each reply')
     select.ariaLabel=t('Voz local','Local voice')
-    el('voiceSave').textContent=t('Salvar missão','Save mission')
-    el('voiceDiscard').textContent=t('Descartar','Discard')
+    el('voiceSave').textContent=t('Confirmar','Confirm')
+    el('voiceDiscard').textContent=t('Não fazer','Do not do it')
   }
+  const installed=s=>{neural=!!s.neural;natural=!!s.natural;fast=!!s.fast}
+  const pace=()=>Math.min(1.5,Math.max(.9,Number(localStorage.getItem('jarvisPace'))||1.2))
   function options(){
     voices=localVoices(synth?.getVoices()||[],state().en)
     if(neural&&!state().en){
       const list=[['pm_alex','Alex'],['pf_dora','Dora'],['pm_santa','Santa']]
-      voices.unshift(...list.map(([voiceURI,name])=>({voiceURI,name:name+' · Kokoro',lang:'pt-BR',neural:true})))
+      if(fast)list.unshift(['st_masculina','Rápida masculina'],['st_feminina','Rápida feminina'])
+      if(natural)list.push(['cb_masculina','Natural masculina'],['cb_feminina','Natural feminina'])
+      voices.unshift(...list.map(([voiceURI,name])=>({voiceURI,name:name+({cb_:' · Chatterbox',st_:' · Supertonic'}[voiceURI.slice(0,3)]||' · Kokoro'),lang:'pt-BR',neural:true})))
     }
     select.replaceChildren(...voices.map(v=>new Option(v.name+' · '+v.lang,v.voiceURI)))
     if(!voices.length)select.add(new Option(t('Sem voz local','No local voice'),''))
-    const saved=localStorage.getItem('jarvisVoice14-'+lang)
+    const saved=localStorage.getItem('jarvisVoice17-'+lang)
     if(voices.some(v=>v.voiceURI===saved))select.value=saved
     if(box.open)show(mode,el('voiceState').textContent)
   }
-  select.onchange=()=>localStorage.setItem('jarvisVoice14-'+lang,select.value)
+  // The natural voice takes a few seconds to load, so it starts early.
+  const warm=()=>fetch('/prepare',{method:'POST',headers,body:JSON.stringify({project:state().current,en:state().en,voice:localStorage.getItem('jarvisVoice17-'+lang)||(state().en?'':'st_masculina')})}).catch(()=>{})
+  select.onchange=()=>{localStorage.setItem('jarvisVoice17-'+lang,select.value);warm()}
   synth?.addEventListener('voiceschanged',options)
   function done(message=t('Sua vez','Your turn')+detail){
     interrupt();detail='';show('idle',message)
+    if(!offer)away=false
+    if(document.hidden&&!away)return close()
+    if(!offer&&notices.length)announce()
   }
   function fail(message){
     detail=''
@@ -116,11 +140,11 @@ export function talk({state,t,headers,ask,add,project}){
     const error=()=>{if(valid(id))fail(t('Não consegui reproduzir. Teste outra voz.','Playback failed. Try another voice.'))}
     async function render(item){
       const res=await fetch('/speak',{method:'POST',headers,signal,
-        body:JSON.stringify({voice:voice.voiceURI,text:item.text})})
+        body:JSON.stringify({voice:voice.voiceURI,text:item.text,pace:pace()})})
       if(!res.ok)throw Error()
       const pcm=new Int16Array(await res.arrayBuffer())
       if(!valid(id))return
-      const audio=output.createBuffer(1,pcm.length,24000)
+      const audio=output.createBuffer(1,pcm.length,Number(res.headers.get('X-Audio-Rate'))||24000)
       const samples=audio.getChannelData(0)
       for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768
       return audio
@@ -135,7 +159,11 @@ export function talk({state,t,headers,ask,add,project}){
       if(!queue.length){
         if(!finished)return
         if(!started)return done(t('Resposta em texto','Text reply'))
-        if(resume&&hands.checked){
+        // A proposal opens the microphone once for the answer.
+        if(resume==='answer'&&offer){
+          show('waiting',t('Diga “sim, pode” ou “não”…','Say “yes, confirm” or “no”…'))
+          alarm=setTimeout(()=>{if(valid(id)&&offer)listen(false,t('Diga “sim, pode” ou “não”…','Say “yes, confirm” or “no”…'))},260)
+        }else if(resume&&hands.checked&&!document.hidden){
           show('waiting',t('Retomando a escuta…','Resuming…'))
           alarm=setTimeout(()=>{if(valid(id))hands.checked?listen():done()},260)
         }else done()
@@ -164,7 +192,7 @@ export function talk({state,t,headers,ask,add,project}){
           prepare()
         }else{
           const u=new SpeechSynthesisUtterance(item.text)
-          utterance=u;u.voice=voice;u.lang=voice.lang
+          utterance=u;u.voice=voice;u.lang=voice.lang;u.rate=pace()/1.2
           u.onend=()=>{if(u===utterance)complete()}
           u.onerror=()=>{if(u===utterance)error()}
           synth.speak(u)
@@ -189,6 +217,17 @@ export function talk({state,t,headers,ask,add,project}){
     text.textContent=phrase
     let answer=''
     if(cmd.type==='stop')return close()
+    away=!!offer?.mac||macCue(cmd.question||phrase)
+    if(offer){
+      const current=offer
+      show('thinking',t('Conferindo…','Checking…'))
+      const result=await act(id,{action:'reply',project:current.project,token:current.token,phrase})
+      if(!result)return
+      if(result.type==='again'&&asked++<2)return tell(id,result.say,'answer')
+      if(result.type==='again')return done(t('Confirme ou cancele nos botões.','Confirm or cancel with the buttons.'))
+      drop(false)
+      if(result.type!=='other')return outcome(id,result)
+    }
     // A lone "Jarvis": keep listening once, silently, for the question.
     if(cmd.type==='wake'&&!waited){
       waited=true
@@ -201,16 +240,24 @@ export function talk({state,t,headers,ask,add,project}){
       if(!project(cmd.project))return fail(t('Salve os rascunhos antes de mudar de projeto.','Save your drafts before switching projects.'))
       el('voiceTitle').textContent='Jarvis · '+cmd.project
       answer=t('Projeto selecionado. ','Selected project. ')+cmd.project
+    }else if(cmd.type==='pace'){
+      const before=pace(),now=Math.min(1.5,Math.max(.9,Math.round((before+cmd.step*.15)*100)/100))
+      if(select.value.startsWith('cb_'))answer=t('Esta voz não muda de ritmo. Escolha a Rápida no menu de vozes.','This voice has a fixed pace. Pick another one in the voice menu.')
+      else if(now===before)answer=cmd.step>0?t('Este já é o meu ritmo mais rápido.','This is already my fastest pace.'):t('Este já é o meu ritmo mais lento.','This is already my slowest pace.')
+      else{
+        localStorage.setItem('jarvisPace',now)
+        answer=cmd.step>0?t('Pronto, agora falo mais rápido.','Done, I speak faster now.'):t('Pronto, agora falo mais devagar.','Done, I speak slower now.')
+      }
+    }else if(cmd.type==='leave'){
+      answer=t('Eu sempre fico com um projeto aberto. Para trocar, diga: abra o projeto Goxl. Para ver todos, peça um resumo dos meus projetos.','One project is always open. To switch, say: open project Goxl.')
+    }else if(cmd.type==='desktop'){
+      // Close first: only one app may hold the microphone.
+      close()
+      desktop()
+      return
     }else if(cmd.type==='navigate'){
       close()
       el(cmd.target).scrollIntoView({block:'start'})
-      return
-    }else if(cmd.type==='task'){
-      hands.checked=false
-      if(!state().loaded||cmd.text.length>500)return fail(t('Confira o painel e dite uma missão mais curta.','Check the dashboard and dictate a shorter task.'))
-      el('voiceTask').value=cmd.text
-      el('voiceTaskLabel').textContent=t('Nova missão em ','New mission in ')+state().current
-      show('task',t('Confira antes de salvar','Review before saving'))
       return
     }else if(cmd.type==='pending'){
       if(!state().loaded)return fail(t('Missões indisponíveis','Tasks unavailable'))
@@ -218,6 +265,9 @@ export function talk({state,t,headers,ask,add,project}){
       answer=items.length?t('Pendências em ','Pending tasks in ')+state().current+': '+items.length+'. '+items.slice(0,3).map(m=>m.text).join('. '):t('Nenhuma missão pendente neste projeto.','No pending tasks in this project.')
     }else{
       show('thinking',t('Pensando no Mac…','Thinking on Mac…'))
+      const result=aboutWork(cmd.question||phrase)?{type:'none'}:await act(id,{action:'propose',project:state().current,phrase:cmd.question||phrase})
+      if(!result)return
+      if(result.type!=='none')return outcome(id,result)
       const feed=playback(id,true),split=sentences()
       reply.textContent=''
       answer=await ask(cmd.question,{signal:controller.signal,meta:m=>{
@@ -236,6 +286,83 @@ export function talk({state,t,headers,ask,add,project}){
     reply.textContent=answer
     el('voiceLog').scrollTop=0
     speak(id,answer,true)
+  }
+  async function act(id,body){
+    try{
+      const result=await action({...body,en:state().en})
+      if(valid(id))return result
+      // Cancelled or closed while the server was finishing: still show what it did.
+      if(result.type==='done'){
+        applied({...result,notice:result.say})
+        if(result.kind==='agent'&&result.mission)watch(result.mission,result.agents,body.project)
+      }else if(result.type==='proposal')action({action:'cancel',project:result.project,token:result.token}).catch(()=>{})
+      return null
+    }catch(e){
+      if(valid(id))fail(e.message==='busy'?t('Qwen está ocupado. Nada foi feito. Tente de novo em instantes.','Qwen is busy. Nothing was done. Try again shortly.'):
+        t('Não recebi a confirmação do servidor. Confira o histórico de ações antes de repetir.','The server did not confirm. Check the action history before trying again.'))
+      return null
+    }
+  }
+  function tell(id,value,resume=true){
+    reply.textContent=value
+    el('voiceLog').scrollTop=0
+    speak(id,value,resume)
+  }
+  async function outcome(id,result){
+    if(result.type==='sync'){
+      show('thinking',t('Atualizando o GitHub…','Refreshing GitHub…'))
+      const value=await sync()
+      if(valid(id))tell(id,value)
+      return
+    }
+    if(result.type==='proposal'){
+      offer=result;asked=0
+      const input=el('voiceTask'),agent=result.kind==='agent'
+      input.value=result.detail
+      input.readOnly=!result.editable
+      input.rows=agent?7:3
+      el('voiceTaskLabel').textContent=agent?t('Texto completo que será enviado','Full text that will be sent'):
+        result.kind==='mac'?t('Ação no Mac','Action on this Mac'):
+        result.kind==='complete'?t('Missão a concluir','Task to complete'):t('Texto a registrar','Text to record')
+      const image=el('offerImage')
+      image.hidden=!result.image
+      if(result.image){image.src=result.image;image.alt=t('Lugar do clique','Where the click goes')}
+      // Speaking the proposal must not use up the time to answer it.
+      offerEnd=setTimeout(()=>{
+        if(offer!==result)return
+        drop()
+        if(!['transcribing','thinking'].includes(mode))fail(t('A proposta expirou. Nada foi feito.','The proposal expired. Nothing was done.'))
+      },result.ms-1500)
+      return tell(id,result.say,'answer')
+    }
+    if(result.type==='done'){
+      applied(result)
+      if(result.kind==='agent'&&result.mission)watch(result.mission,result.agents,state().current)
+    }
+    tell(id,result.say)
+  }
+  // Speak only when the dialog is open and quiet. The panel always shows it.
+  function announce(){
+    if(!box.open||document.hidden||mode!=='idle'||offer||!notices.length)return
+    const value=notices.splice(0).join(' ')
+    tell(++turn,value,false)
+  }
+  function watch(mission,agents,project){
+    const names={qwen:'Qwen',codex:'Codex',claude:'Claude Code'},started=Date.now()
+    const timer=setInterval(async()=>{
+      if(Date.now()-started>3600000)return clearInterval(timer)
+      let now
+      try{now=await action({action:'state',project,mission})}catch{return}
+      if(now.active)return
+      clearInterval(timer)
+      const ok=now.runs.filter(r=>r.state==='done'||r.state==='partial').map(r=>names[r.agent])
+      const bad=now.runs.filter(r=>!['done','partial'].includes(r.state)).map(r=>names[r.agent])
+      const value=[ok.length&&ok.join(t(' e ',' and '))+t(' terminou em ',' finished in ')+project+'.',
+        bad.length&&bad.join(t(' e ',' and '))+t(' não concluiu em ',' did not finish in ')+project+'.'].filter(Boolean).join(' ')
+      applied({notice:value})
+      notices.push(value)
+      announce()
+    },4000)
   }
   async function transcribe(id,pcm){
     release()
@@ -261,6 +388,7 @@ export function talk({state,t,headers,ask,add,project}){
     if(!interrupting&&state().pending)return fail(t('Aguarde a resposta do chat.','Wait for the chat reply.'))
     if(!navigator.mediaDevices?.getUserMedia||!window.AudioWorkletNode)return fail(t('Abra no Chrome atualizado no Mac.','Open in an updated Chrome browser on Mac.'))
     show('waiting',t('Preparando microfone…','Preparing microphone…'))
+    if(!offer)warm()
     let audio
     try{
       audio=ctx=new AudioContext({sampleRate:16000})
@@ -271,7 +399,7 @@ export function talk({state,t,headers,ask,add,project}){
       const settings=await r.json()
       const ready=settings.ready
       if(!valid(id))return
-      if(neural!==!!settings.neural){neural=!!settings.neural;options()}
+      if(neural!==!!settings.neural||natural!==!!settings.natural||fast!==!!settings.fast){installed(settings);options()}
       if(!ready)return fail(t('Instale a voz no Terminal com cd ~/myjarvis && bash Instalar-Voz.command','In Terminal run cd ~/myjarvis && bash Instalar-Voz.command'))
       await audio.audioWorklet.addModule('/recorder.js')
       if(!valid(id))return
@@ -316,7 +444,6 @@ export function talk({state,t,headers,ask,add,project}){
   function open(read=false){
     if(box.open)return
     unlock()
-    if(!read)fetch('/prepare',{method:'POST',headers,body:'{}'}).catch(()=>{})
     text.textContent='';reply.textContent=''
     el('voiceTitle').textContent='Jarvis · '+state().current
     options()
@@ -326,22 +453,24 @@ export function talk({state,t,headers,ask,add,project}){
       const id=++turn
       show('waiting',t('Preparando a voz…','Preparing speech…'))
       fetch('/voice',{headers}).then(r=>r.json()).then(settings=>{
-        if(valid(id)){neural=!!settings.neural;options()}
+        if(valid(id)){installed(settings);options()}
       }).catch(()=>{}).finally(()=>speak(id,reply.textContent))
     }else listen()
   }
   el('voiceSave').onclick=async()=>{
-    const input=el('voiceTask').value.trim(),id=turn
-    if(!input||el('voiceSave').disabled)return
-    el('voiceSave').disabled=true
-    const ok=await add(input)
-    el('voiceSave').disabled=false
-    if(!valid(id))return
-    if(!ok)return fail(t('Confira suas missões antes de repetir.','Check your tasks before trying again.'))
-    reply.textContent=t('Missão salva em ','Mission saved in ')+state().current+'.'
-    speak(id,reply.textContent)
+    const current=offer,value=el('voiceTask').value.trim()
+    if(!current||current.editable&&!value||el('voiceSave').disabled)return
+    interrupt()
+    const id=turn
+    show('thinking',t('Executando…','Working…'))
+    const result=await act(id,{action:'confirm',project:current.project,token:current.token,...(current.editable?{text:value}:{})})
+    drop(false)
+    if(result)outcome(id,result)
   }
-  el('voiceDiscard').onclick=()=>done(t('Missão descartada.','Mission discarded.'))
+  el('voiceDiscard').onclick=()=>{drop();done(t('Cancelado. Nada foi feito.','Cancelled. Nothing was done.'))}
+  el('voiceTask').oninput=()=>{if(offer?.editable&&mode!=='idle')el('voiceTask').onfocus()}
+  // While the text is being edited, a spoken "sim" would confirm the old text.
+  el('voiceTask').onfocus=()=>{if(offer?.editable)done(t('Edite e clique em Confirmar','Edit and click Confirm'))}
   el('voiceOpen').onclick=el('talkHere').onclick=()=>open()
   el('readLast').onclick=()=>open(true)
   cut.onclick=()=>listen(true)
@@ -352,6 +481,6 @@ export function talk({state,t,headers,ask,add,project}){
   el('voiceClose').onclick=close
   box.oncancel=e=>{e.preventDefault();close()}
   window.addEventListener('pagehide',close)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&box.open)close()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&box.open&&!away)close()})
   return {labels}
 }
