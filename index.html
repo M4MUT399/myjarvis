@@ -156,6 +156,20 @@ nav .dbState.check{color:#ffd090}
 .studio details[open] b{display:block}
 .studio pre{max-height:260px;overflow:auto;background:#080f17;padding:10px}
 .studio label{line-height:1.6}
+#staging{margin:0 0 18px;background:linear-gradient(112deg,#11252a,#111b2a);border-color:#2d484d;overflow-wrap:anywhere}
+#staging a{color:#8de7d6;text-decoration:underline;text-underline-offset:4px;padding:6px 0;border:0;font-size:14px}
+#staging small{line-height:1.55}
+#staging p{font-size:14px;margin:10px 0 3px;color:#ffdcaa}
+#staging p.stagePass{color:#85f3d7}
+#staging button{font-size:14px;padding:10px 13px}
+#staging details{margin-top:12px;font-size:14px;line-height:1.6}
+#staging details .row{padding:7px 0;border-bottom:1px solid #ffffff16}
+#staging details button{margin-top:12px}
+#stagePilot{margin-top:10px}
+.stageGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(146px,100%),1fr));gap:8px;margin:10px 0 16px}
+.stageGrid div{border-radius:9px;padding:12px;background:#0c151f;border:1px solid #ffffff18;font-size:14px}
+.stageGrid small{display:block;margin-top:4px}
+.stageGrid .verified{color:#89f1d7;background:#12332f;border-color:#246359}
 </style>
 <main>
 <header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
@@ -163,6 +177,7 @@ nav .dbState.check{color:#ffd090}
 <div class="row"><h1 id="headline"></h1><button class="push" id="daily"></button><button id="report"></button><button class="primary" id="brief"></button></div>
 <div role="status" id="notice"></div>
 <nav></nav>
+<article id="staging"></article>
 <article id="auditPanel">
 <div class="row"><strong id="auditTitle"></strong><small id="auditStamp"></small>
 <button id="auditRun" class="push"></button></div>
@@ -302,7 +317,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.0'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.1'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -419,7 +434,7 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#local').textContent=t('Espaço local · 1.0','Local workspace · 1.0')
+  $('#local').textContent=t('Espaço local · 1.1','Local workspace · 1.1')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')

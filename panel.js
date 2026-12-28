@@ -1,3 +1,4 @@
+import {stagingPanel} from './staging.js'
 import {board} from './board.js'
 import {audits} from './audits.js'
 import {sources} from './sources.js'
@@ -5,6 +6,7 @@ export function mount({node,t,headers,view}){
   const $=s=>document.querySelector(s)
   const library=sources(node,t,headers)
   const cases=board(node,t,headers,preview,library)
+  const stage=stagingPanel(node,t,headers)
   const audit=audits(node,t,headers,cases)
   const titles={qwen:'Qwen3 8B',codex:'Codex',claude:'Claude Code'}
   const vendors={qwen:'Ollama',codex:'OpenAI',claude:'Anthropic'}
@@ -287,6 +289,7 @@ export function mount({node,t,headers,view}){
   return (p,en,rows)=>{
     library.update(p,rows)
     audit.update(p,en,rows)
+    stage(p,en,rows)
     serviceId++
     $('#inspect').disabled=false
     $('#serviceResults').replaceChildren()

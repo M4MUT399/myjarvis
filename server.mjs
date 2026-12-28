@@ -1,3 +1,4 @@
+import {staging} from './staging.mjs'
 import {development} from './development.mjs'
 import {diagnosis} from './diagnosis.mjs'
 import {audit,auditLog} from './audit.mjs'
@@ -14,11 +15,12 @@ import {generateLocal,rules} from './agents.mjs'
 import {agentStatus,createQueue} from './missions.mjs'
 
 process.umask(0o077)
-const modules=new Map(['panel.js','reader.js','sources.js','audits.js','board.js','findings.js','flow.js','studio.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
+const modules=new Map(['panel.js','reader.js','sources.js','audits.js','board.js','findings.js','flow.js','studio.js','staging.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const dir=homedir()+'/.myjarvis'
 const memory=openMemory(dir)
 const audits=auditLog(memory.db)
+const stage=staging(memory.db)
 const running=new Set()
 const connection=project=>config(dir)?.[project]?.supabase
 const board=diagnosis(memory.db,p=>audits.history(p,connection(p)))
@@ -120,6 +122,10 @@ async function post(req,send){
     if(input.length>(req.url==='/notes'?6000000:16000))return send({},413)
   }
   const data=JSON.parse(input)
+  if(req.url==='/staging'){
+    try{return send(await stage.request(data))}
+    catch(e){return send({error:['busy','scope'].includes(e.message)?e.message:'github'},409)}
+  }
   if(req.url==='/development'){
     try{return send(await dev.request(data))}
     catch(e){
@@ -215,5 +221,5 @@ createServer(async(req,res)=>{
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
   queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id),board,dev)
-  console.log('MyJarvis 1.0 → http://127.0.0.1:4310')
+  console.log('MyJarvis 1.1 → http://127.0.0.1:4310')
 })

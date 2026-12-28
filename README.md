@@ -1,8 +1,8 @@
-# MyJarvis · 1.0
+# MyJarvis · 1.1
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
 
-## Atualizar das versões 0.3 a 0.9
+## Atualizar das versões 0.3 a 1.0
 
 Se quiser uma cópia legível das missões, clique em **Baixar resumo**. Aguarde a fila terminar. Pare o servidor manual com Control+C e rode no Terminal do Mac Mini.
 
@@ -14,7 +14,20 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.0 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.1 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+
+## Central de Homologação · 1.1
+
+O painel lista os PRs abertos do último índice de cada projeto. O piloto de homologação local cobre o [PR #147 do Revline](https://github.com/M4MUT399/revline/pull/147). A Central usa o GitHub CLI somente para leitura. Não faz merge, deploy ou alterações no Supabase e não solicita novas credenciais.
+
+1. Escolha **Revline** e clique em **Conferir PR #147**. A consulta lê o PR, o commit da main, os dois arquivos e os checks. O piloto aceita apenas o commit `8dcd9d1b` sobre `0cf91899`, com o conteúdo já revisado. Uma alteração do PR ou da base exige nova revisão. A falta de checks no GitHub aparece separadamente.
+2. Clique em **Executar homologação**. É necessário Node 24 e PostgreSQL local. Se precisar dos binários, use `brew install postgresql@17`. Não inicie um serviço. A primeira execução pode mostrar no Terminal um aviso do Node sobre a API experimental de leitura de TypeScript.
+3. O teste cria um banco vazio e descartável, sem TCP. Confere a recusa da 192 sem pré-requisitos, reproduz o problema na 172, testa a 192, permissões e concorrência. A 192 também deve recusar uma segunda aplicação sobre o corpo alterado.
+4. A Central lê cinco arquivos TypeScript identificados por conteúdo, confere seus resumos SHA-256 e executa os manipuladores de Maps e TTS no Node. O adaptador chama a função do PostgreSQL temporário com entradas sintéticas. Google, ElevenLabs, o cliente Supabase e o armazenamento são simulados. Verifica busca e recusa em Maps, síntese, cache e recusa em TTS. O ensaio cobre o caminho anônimo. Não reproduz o gateway, a autenticação ou o runtime Deno de produção.
+5. A reversão local restaura somente a definição anterior da função. Verifica as permissões e os contadores, aplica novamente a 192 e repete o teste. A verificação final consulta de novo o GitHub antes de registrar sucesso. Em falha, o ensaio é interrompido. O processo tenta encerrar a instância e remover sua pasta temporária.
+6. **Histórico local** guarda as 12 execuções mais recentes em SQLite e oferece um relatório JSON. Ao recarregar a página, confira o PR novamente para validar se o último resultado ainda pertence à mesma versão. O horário segue Orlando.
+
+**Liberação** — Verifique a estrutura do banco de destino, a integração das funções no ambiente Deno de homologação e o plano de recuperação. Se a tabela e a função da 172 estiverem ausentes, a 192 será bloqueada. Não reaplique migrações para contornar a verificação. Uma homologação local bem-sucedida não autoriza merge nem implantação.
 
 ## Central de Desenvolvimento · 1.0
 
