@@ -1,4 +1,4 @@
-import {promptNames} from './voice-utils.js'
+import {promptNames,voiced,looping} from './voice-utils.js'
 import {accessSync,constants,lstatSync} from 'node:fs'
 import {execFile} from 'node:child_process'
 import {join} from 'node:path'
@@ -71,7 +71,11 @@ export function voiceEndpoint(engine,transcribe=recognize){
       }
       clearTimeout(timer)
       if(n!==size)return send({error:'audio'},400)
-      const text=await transcribe(tool,Buffer.concat(parts),req.headers['x-jarvis-language']==='en',controller.signal)
+      const pcm=Buffer.concat(parts)
+      // Whisper invents looping sentences from silence: never run it on one.
+      if(!voiced(new Int16Array(new Uint8Array(pcm).buffer)))throw Error('empty')
+      const text=await transcribe(tool,pcm,req.headers['x-jarvis-language']==='en',controller.signal)
+      if(looping(text))throw Error('empty')
       if(!controller.signal.aborted)send({text})
     }catch(e){
       if(!controller.signal.aborted)send({error:e.message==='empty'?'empty':'transcription'},422)

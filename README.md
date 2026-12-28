@@ -1,6 +1,20 @@
-# MyJarvis · 1.4.0
+# MyJarvis · 1.5.0
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
+
+## Correção da conversa por voz · 1.5
+
+A 1.4 podia responder sempre a mesma frase. Causa medida com o Ollama real: a voz enviava notas e trechos do GitHub dentro da mensagem do usuário, e o Qwen copiava uma nota de tarefa em vez de responder. A cópia entrava no histórico e realimentava o erro nos turnos seguintes. Além disso, o Whisper inventava frases em loop a partir de silêncio, como “Eu não sei. Eu não sei…”.
+
+- A pergunta falada vai sozinha como mensagem do usuário. Notas e GitHub só entram, como dados de referência, em perguntas sobre o projeto e nas continuações delas, como “e o mais antigo?”. Turnos anteriores só entram em continuações (“e da França?”) e em perguntas de projeto.
+- Turnos antigos que copiam uma nota ou uma pergunta deixam de alimentar o modelo. Nada é apagado do banco.
+- O começo de cada resposta é conferido antes de qualquer áudio. Se copiar o contexto, o servidor tenta uma vez sem contexto. Se repetir de novo, mostra o erro e não grava nada. Respostas em loop são cortadas.
+- O servidor recusa áudio sem voz antes do Whisper e descarta transcrições em loop. Perguntas curtas, números e perguntas repetidas de propósito continuam valendo.
+- A voz usa o Qwen3 8B, o mesmo do chat escrito, com o mesmo contexto de 8192 para evitar recarga do modelo. O 1.7B fica como reserva: é mais rápido, mas inventou fatos nos testes. Os dois erravam contas simples. Pedir a conta completa em algarismos resolveu no 8B (44/44 em onze perguntas repetidas quatro vezes). A primeira resposta com o 8B frio leva cerca de 9 s. Abrir a janela de voz já aquece o modelo.
+- O reconhecimento usa o Whisper Small quando ele já está em ~/.myjarvis, e o Base como reserva. O Small acertou mais perguntas curtas por cerca de 0,1 s a mais. Nomes próprios ainda podem sair errados.
+- Uma primeira frase longa começa a ser lida em uma vírgula, sem esperar o ponto final.
+- O inventário de PRs traz a data de abertura e, na voz, cabem mais PRs. Atualize o GitHub uma vez no painel para preencher as datas. Antes disso, a data é informada como desconhecida.
+- Dizer só “Jarvis” mantém a escuta aberta mais uma vez, em silêncio, para a pergunta. Uma fala curta espera 1,3 s de pausa em vez de 0,7 s. Ao fim de cada resposta, o painel mostra o modelo e o tempo.
 
 ## Conversa local com Kokoro · 1.4
 
@@ -12,15 +26,15 @@ cd ~/myjarvis && git pull --ff-only && bash Instalar-Voz.command
 
 O instalador usa Python 3.12 do Homebrew em um ambiente isolado e verifica os modelos de áudio por SHA-256. Requer internet para a instalação. O download dos três arquivos de áudio soma cerca de 502 MB. O Qwen3 1.7B ocupa mais cerca de 1,4 GB. Há também os pacotes de software. Abra o Ollama antes de começar. A instalação preserva o histórico, o modelo Small anterior e o serviço de início automático.
 
-- Para entender a fala, [Whisper Base multilíngue](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md) via [pywhispercpp](https://github.com/absadiki/pywhispercpp). As falas curtas usam janelas de áudio menores. Nomes próprios podem sair errados. Confira a transcrição.
+- Para entender a fala, Whisper Small se instalado (desde a 1.5) ou [Whisper Base multilíngue](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md) via [pywhispercpp](https://github.com/absadiki/pywhispercpp). As falas curtas usam janelas de áudio menores. Nomes próprios podem sair errados. Confira a transcrição.
 - Para responder em português, [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) com três vozes pt-BR. Whisper e Kokoro usam um processo local iniciado sob demanda e liberado depois de dez minutos sem uso.
-- Para perguntas por voz, o [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md) envia a resposta por partes. A leitura começa assim que uma frase fica pronta. O Qwen3 1.7B usa dois turnos recentes, notas abreviadas e uma amostra menor do GitHub por palavras-chave. O modelo menor pode perder detalhes. Use o chat escrito para análises técnicas com o 8B, pesquisa semântica opcional e mais contexto. O 8B também atende à voz se o Ollama indicar ausência do modelo menor.
+- Para perguntas por voz, o [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md) envia a resposta por partes. A leitura começa assim que uma frase fica pronta. Desde a 1.5 a voz usa o Qwen3 8B, com até três turnos recentes válidos e, só em perguntas de projeto, notas abreviadas e uma amostra menor do GitHub por palavras-chave. Use o chat escrito para análises técnicas, pesquisa semântica opcional e mais contexto. O 1.7B atende à voz se o 8B não estiver instalado.
 - Se só a versão anterior estiver instalada, o painel ainda reconhece o Whisper Small via CLI e oferece vozes locais do sistema. Execute o instalador acima para ativar o modo novo.
 
 ### Conversar
 
 1. Abra http://127.0.0.1:4310/ no Chrome atualizado. Clique em **Falar**, no Mammut Face do centro ou no microfone do chat. Autorize o microfone no navegador e em Ajustes do Sistema → Privacidade e Segurança → Microfone se necessário.
-2. Quando aparecer **Ouvindo**, fale e faça uma pausa de cerca de 0,7 segundo ou clique em **Enviar agora**. O limite é 40 segundos por fala, com encerramento após 12 segundos sem detectar voz. Confira a transcrição que aparece no painel.
+2. Quando aparecer **Ouvindo**, fale e faça uma pausa de cerca de 0,7 segundo (1,3 s depois de uma fala curta, como “Jarvis”) ou clique em **Enviar agora**. O limite é 40 segundos por fala, com encerramento após 12 segundos sem detectar voz. Confira a transcrição que aparece no painel.
 3. Se quiser reabrir o microfone depois de cada resposta falada, marque **Continuar ouvindo depois de cada resposta**. A opção começa desmarcada. O microfone para antes da transcrição e da resposta. Para encerrar use ×, Esc ou diga “Jarvis, parar conversa” enquanto estiver ouvindo. Trocar de aba também fecha a conversa. Clique em **Minha vez** para interromper a geração ou a leitura e falar de novo. A interrupção é por botão. Respostas já concluídas continuam no histórico.
 4. Para comparar as vozes, cancele a escuta, escolha **Alex**, **Dora** ou **Santa** e clique em **Testar voz**. Alex é a opção inicial. A escolha fica neste navegador. Em inglês são usadas as vozes locais do sistema. **Ouvir resposta** lê a última resposta do chat.
 
@@ -90,7 +104,7 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.4.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.5.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
 ## Central de Homologação · 1.1
 
