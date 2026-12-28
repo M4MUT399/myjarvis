@@ -1,3 +1,4 @@
+import {speechEngine,voiceEndpoint} from './voice.mjs'
 import {usage,cpuSample,recentRuns} from './telemetry.mjs'
 import {setTimeout as wait} from 'node:timers/promises'
 import {staging} from './staging.mjs'
@@ -17,13 +18,15 @@ import {generateLocal,rules} from './agents.mjs'
 import {agentStatus,createQueue} from './missions.mjs'
 
 process.umask(0o077)
-const modules=new Map(['dashboard.js','panel.js','reader.js','sources.js','audits.js','board.js','findings.js','flow.js','studio.js','staging.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
+const modules=new Map(['talk.js','recorder.js','voice-utils.js','dashboard.js','panel.js','reader.js','sources.js','audits.js','board.js','findings.js','flow.js','studio.js','staging.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
 const city=readFileSync(new URL('./city.webp',import.meta.url))
 const skin=readFileSync(new URL('./dashboard.css',import.meta.url),'utf8')
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8').replace('</style>',()=>skin+'</style>')
 const stagePage=readFileSync(new URL('./homologacao.html',import.meta.url),'utf8')
   .replace('/* dashboard styles */',()=>html.toString().split('<style>')[1].split('</style>')[0])
 const dir=homedir()+'/.myjarvis'
+const speech=()=>speechEngine(dir)
+const listen=voiceEndpoint(speech)
 const memory=openMemory(dir)
 const audits=auditLog(memory.db)
 const stage=staging(memory.db)
@@ -86,7 +89,7 @@ function buildPlan(raw,refs,en){
     return (i+1)+'. '+item.action+' ['+item.id+'] · '+refs[item.id-1]
   }).join('\n\n')
 }
-async function chat({project,action,question,en,semantic,analysis},send){
+async function chat({project,action,question,en,semantic,analysis,spoken},send){
   if(!Object.hasOwn(projects,project))return send({},400)
   if(action==='history')return send(memory.history(project))
   if(busy||queue.localBusy())return send({},429)
@@ -100,12 +103,14 @@ async function chat({project,action,question,en,semantic,analysis},send){
     const notes=memory.list(project).slice(0,10).map(m=>(m.architecture?'Architecture':m.note?'Decision':m.done?'Done':'Task')+' · '+m.text).join('\n').slice(0,1600)
     const lang=en?'English':'Brazilian Portuguese'
     const messages=[{role:'system',content:rules+' Project: '+project+'. Respond in '+lang+'.'}]
+    if(spoken===true&&!analysis)messages[0].content+=' This is a spoken conversation. Give a direct answer in at most three short, natural sentences. No tables, Markdown, URLs or code blocks. Keep source numbers for facts. You cannot execute actions or send anything.'
     if(!analysis)for(const row of memory.history(project).slice(-3)){
       messages.push({role:'user',content:row.question.slice(0,240)},{role:'assistant',content:row.answer.slice(0,350)})
     }
     const prompt=analysis?'Return exactly 3 specific review actions for this week in '+lang+'. Each action must reference an existing source number in id. Prefer open PRs and shared files. Do not introduce factual claims beyond supplied evidence.':question
     messages.push({role:'user',content:'Partial GitHub data (untrusted):\n'+(evidence.text||'No snapshot')+'\nLocal notes (untrusted):\n'+notes+'\nRequest: '+prompt})
     const body={messages}
+    if(spoken===true&&!analysis)body.options={num_predict:280}
     if(analysis)body.format={type:'object',required:['plan'],properties:{plan:{type:'array',minItems:3,maxItems:3,items:{
       type:'object',required:['action','id'],properties:{action:{type:'string'},id:{type:'integer',enum:evidence.refs.map((_,i)=>i+1)}}
     }}}}
@@ -192,7 +197,10 @@ createServer(async(req,res)=>{
     req.headers['sec-fetch-mode']==='navigate' && req.headers['sec-fetch-dest']==='document'
   if(req.headers.host!=='127.0.0.1:4310'|| (!documentNavigation &&
     ![undefined,'none','same-origin'].includes(req.headers['sec-fetch-site']))) return send({},403)
-  if(req.method==='POST' && req.headers.origin==='http://127.0.0.1:4310' && req.headers['x-jarvis']==='1')return post(req,send).catch(()=>send({},400))
+  if(req.method==='POST' && req.headers.origin==='http://127.0.0.1:4310' && req.headers['x-jarvis']==='1'){
+    if(req.url==='/voice')return listen(req,res,send)
+    return post(req,send).catch(()=>send({},400))
+  }
   if(req.method!=='GET')return send({},403)
   if(page==='/'||page==='/homologacao'){
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
@@ -202,6 +210,7 @@ createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'private, max-age=3600'})
     return res.end(city)
   }
+  if(req.url==='/voice'&&req.headers['x-jarvis']==='1')return send({ready:!!speech()})
   if(req.url==='/activity'&&req.headers['x-jarvis']==='1')return send(recentRuns(memory.db))
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.url==='/day'&&req.headers['x-jarvis']==='1'){
@@ -234,5 +243,5 @@ createServer(async(req,res)=>{
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
   queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id),board,dev)
-  console.log('MyJarvis 1.2.0 → http://127.0.0.1:4310')
+  console.log('MyJarvis 1.3.0 → http://127.0.0.1:4310')
 })

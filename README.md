@@ -1,8 +1,35 @@
-# MyJarvis · 1.2.0
+# MyJarvis · 1.3.0
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
 
-## Painel 1.2 no Mac Mini
+## Voz e Mammut Face · 1.3
+
+No Mac Mini, conecte um microfone, headset ou AirPods. Selecione a entrada em Ajustes do Sistema → Som → Entrada. Aguarde as missões e conversas terminarem, salve rascunhos e rode no Terminal
+
+```sh
+cd ~/myjarvis && git pull --ff-only && bash Instalar-Voz.command
+```
+
+Na primeira instalação, o atalho usa o Homebrew para instalar o whisper.cpp e baixa o [Whisper Small multilíngue](https://huggingface.co/ggerganov/whisper.cpp) de 488 MB para `~/.myjarvis/ggml-small.bin`. A integridade é verificada por SHA-256. Um modelo diferente no mesmo caminho é preservado. A ativação reutiliza o serviço do painel, sem cadastrar outro item de login. O Ollama com qwen3:8b deve estar disponível para o chat.
+
+### Conversar
+
+1. Abra http://127.0.0.1:4310/ no Chrome atualizado. Clique em **Falar**, no Mammut Face do centro ou no microfone do chat. Autorize o microfone no navegador e em Ajustes do Sistema → Privacidade e Segurança → Microfone se necessário.
+2. Quando aparecer **Ouvindo**, fale e faça uma pausa de cerca de 1,7 segundo ou clique em **Enviar agora**. O limite é 40 segundos por fala, com encerramento após 12 segundos sem detectar voz. Confira a transcrição que aparece no painel.
+3. Se quiser reabrir o microfone depois de cada resposta falada, marque **Continuar ouvindo depois de cada resposta**. A opção começa desmarcada. O microfone para antes da transcrição e da resposta. Para encerrar use ×, Esc ou diga “Jarvis, parar conversa” enquanto estiver ouvindo. Trocar de aba também fecha a conversa. Cancelar durante a geração interrompe a leitura, mas a resposta do Qwen pode chegar ao histórico.
+4. **Testar voz** permite ouvir a voz selecionada quando a captura estiver parada. **Ouvir resposta** lê a última resposta do chat. Em português, o navegador prioriza as vozes locais pt-BR. Em inglês, prioriza en-US. Se nenhuma estiver disponível, instale uma voz pelo menu Acessibilidade do macOS, reinicie o navegador e tente novamente. Nenhuma voz remota é selecionada.
+
+### Exemplos
+
+- “Jarvis, abra o Revline.” Seleciona o projeto se não houver um rascunho de chat, missão ou revisão que seria apagado.
+- “Jarvis, quais são minhas pendências?” Informa o total e lê até três pendências do projeto aberto.
+- “Jarvis, crie uma missão: testar o login.” Edite a proposta e clique em **Salvar missão** para registrar uma tarefa local. Nenhuma tarefa é enviada a agentes.
+- “Abra a central de homologação.” Abre a seção no painel sem rodar testes.
+- “Quais são as três prioridades para hoje?” Envia a pergunta ao mesmo chat local do projeto. A resposta usa as notas e as amostras do GitHub disponíveis. Verifique informações importantes.
+
+O áudio percorre apenas a conexão de loopback até o whisper-cli, via memória e entrada padrão. O MyJarvis não grava arquivos de áudio. Perguntas ao Qwen e respostas ficam no histórico SQLite e nos backups locais. Comandos de navegação não entram no chat. A fala não executa comandos de Terminal, alterações de banco, publicação ou envio automático de mensagens. Não há escuta permanente por palavra de ativação.
+
+## Painel no Mac Mini
 
 Salve o que estiver editando e aguarde o fim de missões, conversas e consultas em andamento. Para atualizar o painel do servidor já configurado, abra uma aba do Terminal no Mac e execute
 
@@ -12,7 +39,7 @@ cd ~/myjarvis && git pull --ff-only && PATH="$(brew --prefix node@24)/bin:$PATH"
 
 O atalho abre a visão geral em http://127.0.0.1:4310/ e mantém a Central de Homologação em http://127.0.0.1:4310/homologacao. Se houver um LaunchAgent desta instalação, ele é reutilizado. Um servidor manual iniciado pelo atalho continua dependendo do Terminal.
 
-- Os agentes abrem a área de revisão do projeto selecionado. O símbolo central abre o chat. As linhas iluminadas ilustram a organização do painel. Nenhum agente recebe uma missão ao clicar nesses atalhos.
+- Os agentes abrem a área de revisão do projeto selecionado. O símbolo central abre a conversa por voz. O ícone de balão abre o chat de texto. As linhas iluminadas ilustram a organização do painel. Nenhum agente recebe uma missão ao clicar nesses atalhos.
 - Os cartões mostram os repositórios configurados, os PRs abertos do último índice consultado e as missões pendentes. Se faltar uma contagem de PRs, aparece um traço. Use **Atualizar GitHub** para renovar a consulta.
 - O gráfico reúne as últimas 10, 20 ou 60 execuções concluídas ou parciais de todos os projetos. Cada ponto corresponde a uma execução, em ordem cronológica, sem escala de tempo proporcional. Passe o mouse ou use Tab para ler os detalhes. O total soma só os tokens informados pelos agentes. Lacunas indicam consumo desconhecido. As contagens podem variar entre provedores.
 - O painel consulta a máquina a cada 30 segundos com a aba visível. CPU é a utilização média na amostra de meio segundo. Carga é a média do último minuto. Memória e disco indicam a fração não livre calculada pelo sistema operacional. A memória inclui cache, e a capacidade disponível em volumes APFS pode variar.
@@ -58,7 +85,7 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.2.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.3.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
 ## Central de Homologação · 1.1
 

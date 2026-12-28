@@ -54,11 +54,27 @@ function wires(){
     return '<g style="color:'+color+';--lag:-'+i*.42+'s"><path d="'+path+'" stroke="currentColor" opacity=".65" stroke-width="6" filter="url(#light)"/><path d="'+path+'" stroke="currentColor" stroke-width="1.6"/><path class="ray" pathLength="100" d="'+path+'" stroke="#eefeff" stroke-width="2"/><circle cx="'+x+'" cy="'+a+'" r="3" fill="white" stroke="currentColor" stroke-width="2"/></g>'
   }).join('')
 }
-function orbit(){
+// Mammut Face, built as a vector so the eye cutouts and tusks stay sharp at every scale.
+function mammut(id){
+  return `<svg class="mammut" aria-hidden="true" viewBox="230 65 580 580">
+    <defs>
+      <linearGradient id="${id}" x1=".28" y1="0" x2=".62" y2="1">
+        <stop stop-color="#f0ffff"/><stop offset=".22" stop-color="#76f6ff"/><stop offset=".5" stop-color="#22caff"/><stop offset=".79" stop-color="#178aff"/><stop offset="1" stop-color="#61e4ff"/>
+      </linearGradient>
+    </defs>
+    <path fill-rule="evenodd" fill="url(#${id})" stroke="#a0f6ff" stroke-width="4" stroke-linejoin="round" d="
+      M249 88 L381 77 L520 188 L659 77 L791 88 L715 220 C693 264 700 295 690 324 L640 377 L613 320 L646 433 L612 418 L599 476 L555 368 L520 494 L485 368 L441 476 L428 418 L394 433 L427 320 L400 377 L350 324 C340 295 347 264 325 220 Z
+      M378 194 L423 254 L416 270 L432 294 L486 294 Z M662 194 L617 254 L624 270 L608 294 L554 294 Z
+      M424 428 L433 472 Q409 518 389 565 Q434 564 504 553 L320 631 Q353 542 395 442 Z
+      M616 428 L607 472 Q631 518 651 565 Q606 564 536 553 L720 631 Q687 542 645 442 Z"/>
+    <path fill="#02172d" d="M378 194 L423 254 L416 270 L432 294 L486 294 Z M662 194 L617 254 L624 270 L608 294 L554 294 Z"/>
+  </svg>`
+}
+export function orbit(id='face-blue'){
   return '<svg class="rings" viewBox="-100 -100 200 200" fill="none" aria-hidden="true">'+
     '<g class="dial"><circle r="94" stroke="#61ceff" stroke-dasharray="1 4.9" stroke-width="3"/><circle r="88" stroke="#8fefff" stroke-width="1" stroke-dasharray="48 10 18 5 35 25"/><circle r="82" stroke="#0aaeff" stroke-width="4" stroke-dasharray="34 100 65 50 56 49 15 145"/><circle r="76" stroke="#97eaff" stroke-width=".8"/></g>'+
-    '<g class="coil">'+repeat(15,i=>'<ellipse rx="69" ry="52" stroke="#48d8ff" stroke-opacity=".53" stroke-width=".9" transform="rotate('+i*12+')"/>')+
-    '</g><circle r="48" stroke="#95f9ff" stroke-width="2"/><circle r="43" stroke="#45cfff" stroke-width=".8" stroke-dasharray="2 3"/></svg>'+mark
+    '<g class="coil">'+repeat(15,i=>'<ellipse rx="74" ry="61" stroke="#48d8ff" stroke-opacity=".53" stroke-width=".9" transform="rotate('+i*12+')"/>')+
+    '</g><circle r="59" stroke="#95f9ff" stroke-width="2"/><circle r="55" stroke="#45cfff" stroke-width=".8" stroke-dasharray="2 3"/></svg>'+mammut(id)
 }
 function meter(value,title,color,detail){
   const n=Number.isFinite(value)?Math.max(0,Math.min(100,Math.round(value))):null
@@ -96,7 +112,7 @@ export function dashboard({t,headers,projects}){
   mist.id='mist'
   mist.innerHTML=repeat(58,i=>'<span style="left:'+((i*83)%100)+'%;top:'+((i*43)%105)+'%;animation-delay:-'+(i*.51%7)+'s"></span>')
   $('#sky').after(mist)
-  core.onclick=()=>{jump('#assistant');$('#question').focus({preventScroll:true})}
+  core.onclick=()=>$('#voiceOpen').click()
   function motion(){
     document.body.classList.toggle('still',paused)
     $('#motion').innerHTML=icon(paused?'play':'pause')
@@ -201,7 +217,7 @@ export function dashboard({t,headers,projects}){
   function render(current,data,stats,loaded,select){
     motion();clock();gauges()
     links.forEach(([,key,pt,en],i)=>label(shortcuts[i],t(pt,en)))
-    label($('#brandIcon'),'MyJarvis · 1.2.0')
+    label($('#brandIcon'),'MyJarvis · 1.3.0')
     label(core,t('Conversar com Jarvis','Chat with Jarvis'))
     label(stage,t('Central de Homologação','Staging center'))
     stage.innerHTML=icon('pr')+'<span>'+t('Homologação','Staging')+'</span>'+icon('arrow')
