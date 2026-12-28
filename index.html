@@ -290,13 +290,14 @@ openOldLink()
 <div id="voiceLog"><div id="voiceText"></div><div id="voiceReply"></div></div>
 <div id="taskOffer" hidden><label for="voiceTask" id="voiceTaskLabel"></label><textarea id="voiceTask" rows="3" maxlength="500"></textarea>
 <button id="voiceSave" class="primary"></button> <button id="voiceDiscard"></button></div>
-<div class="row" id="talkActions"><button id="voiceMain" class="primary"></button><button id="voiceRepeat"></button><button id="voiceEnd"></button></div>
+<div class="row" id="talkActions"><button id="voiceMain" class="primary"></button><button id="voiceInterrupt" hidden></button><button id="voiceRepeat"></button><button id="voiceEnd"></button></div>
 <label class="row" id="continuous"><input type="checkbox" id="hands"><span id="handsLabel"></span></label>
 <div class="row" id="speechChoice"><select id="voiceChoice"></select><button id="voiceTest"></button></div>
 <small id="speechHelp"></small>
 </dialog>
 <div id="paper"></div>
 <script type="module">
+import {lines} from './voice-utils.js'
 import {talk} from './talk.js'
 import {dashboard} from './dashboard.js'
 import {reader} from './reader.js'
@@ -363,7 +364,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.3.0'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.4.0'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -410,7 +411,7 @@ async function health(){
 }
 let pending=false, request=0, lastReply=''
 const voice=talk({t,headers,state:()=>({current,en,data,loaded,pending,lastReply}),
-  ask:phrase=>chat('ask',false,phrase),
+  ask:(phrase,voice)=>chat('ask',false,phrase,voice),
   add:text=>save('add',{text,note:false,architecture:false}),
   project:name=>{
     if(pending||!Object.hasOwn(projects,name))return false
@@ -431,7 +432,7 @@ function chatLabels(){
   $('#clear').textContent=t('Limpar conversa','Clear chat')
   for(const el of document.querySelectorAll('#chat input,#ask,#clear,nav button'))el.disabled=pending
 }
-async function chat(action,analysis=false,spokenText=null){
+async function chat(action,analysis=false,spokenText=null,voice=null){
   const id=++request
   const question=spokenText??$('#question').value.trim()
   if(action==='ask'&&!question)return
@@ -449,10 +450,18 @@ async function chat(action,analysis=false,spokenText=null){
     if(id===request)$('#feedback').textContent=t('Gerando no Mac · ','Generating on Mac · ')+Math.floor((Date.now()-start)/1000)+' s'
   },1000):null
   try{
-    const res=await fetch('/chat',{method:'POST',headers:{'X-Jarvis':'1','Content-Type':'application/json'},
+    const res=await fetch('/chat',{method:'POST',signal:voice?.signal,headers:{'X-Jarvis':'1','Content-Type':'application/json'},
       body:JSON.stringify({action,project:current,question,analysis,spoken:spokenText!==null,semantic:$("#semantic").checked,en})})
     if(!res.ok)throw Error(res.status)
-    const rows=await res.json()
+    let rows
+    if(voice){
+      for await(const event of lines(res.body)){
+        if(event.error)throw Error('502')
+        if(event.delta)voice.delta(event.delta)
+        if(event.rows)rows=event.rows
+      }
+      if(!rows)throw Error('502')
+    }else rows=await res.json()
     if(id!==request)return
     thread.replaceChildren()
     for(const row of rows){
@@ -472,6 +481,7 @@ async function chat(action,analysis=false,spokenText=null){
     $('#feedback').textContent=''
     return lastReply
   }catch(e){
+    if(voice?.signal.aborted){if(id===request)$('#feedback').textContent='';return}
     if(id===request)$('#feedback').textContent=e.message==='429'?t('Qwen está ocupado. Aguarde e tente novamente.','Qwen is busy. Try again shortly.'):
       e.message==='422'?t('Sugestões sem referências válidas. Confira as fontes e tente novamente.','Invalid references. Check sources and retry.'):
       e.message==='424'?'ollama pull qwen3:8b':

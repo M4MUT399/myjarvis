@@ -1,8 +1,8 @@
-# MyJarvis · 1.3.0
+# MyJarvis · 1.4.0
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
 
-## Voz e Mammut Face · 1.3
+## Conversa local com Kokoro · 1.4
 
 No Mac Mini, conecte um microfone, headset ou AirPods. Selecione a entrada em Ajustes do Sistema → Som → Entrada. Aguarde as missões e conversas terminarem, salve rascunhos e rode no Terminal
 
@@ -10,14 +10,19 @@ No Mac Mini, conecte um microfone, headset ou AirPods. Selecione a entrada em Aj
 cd ~/myjarvis && git pull --ff-only && bash Instalar-Voz.command
 ```
 
-Na primeira instalação, o atalho usa o Homebrew para instalar o whisper.cpp e baixa o [Whisper Small multilíngue](https://huggingface.co/ggerganov/whisper.cpp) de 488 MB para `~/.myjarvis/ggml-small.bin`. A integridade é verificada por SHA-256. Um modelo diferente no mesmo caminho é preservado. A ativação reutiliza o serviço do painel, sem cadastrar outro item de login. O Ollama com qwen3:8b deve estar disponível para o chat.
+O instalador usa Python 3.12 do Homebrew em um ambiente isolado e verifica os modelos de áudio por SHA-256. Requer internet para a instalação. O download dos três arquivos de áudio soma cerca de 502 MB. O Qwen3 1.7B ocupa mais cerca de 1,4 GB. Há também os pacotes de software. Abra o Ollama antes de começar. A instalação preserva o histórico, o modelo Small anterior e o serviço de início automático.
+
+- Para entender a fala, [Whisper Base multilíngue](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md) via [pywhispercpp](https://github.com/absadiki/pywhispercpp). As falas curtas usam janelas de áudio menores. Nomes próprios podem sair errados. Confira a transcrição.
+- Para responder em português, [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) com três vozes pt-BR. Whisper e Kokoro usam um processo local iniciado sob demanda e liberado depois de dez minutos sem uso.
+- Para perguntas por voz, o [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md) envia a resposta por partes. A leitura começa assim que uma frase fica pronta. O Qwen3 1.7B usa dois turnos recentes, notas abreviadas e uma amostra menor do GitHub por palavras-chave. O modelo menor pode perder detalhes. Use o chat escrito para análises técnicas com o 8B, pesquisa semântica opcional e mais contexto. O 8B também atende à voz se o Ollama indicar ausência do modelo menor.
+- Se só a versão anterior estiver instalada, o painel ainda reconhece o Whisper Small via CLI e oferece vozes locais do sistema. Execute o instalador acima para ativar o modo novo.
 
 ### Conversar
 
 1. Abra http://127.0.0.1:4310/ no Chrome atualizado. Clique em **Falar**, no Mammut Face do centro ou no microfone do chat. Autorize o microfone no navegador e em Ajustes do Sistema → Privacidade e Segurança → Microfone se necessário.
-2. Quando aparecer **Ouvindo**, fale e faça uma pausa de cerca de 1,7 segundo ou clique em **Enviar agora**. O limite é 40 segundos por fala, com encerramento após 12 segundos sem detectar voz. Confira a transcrição que aparece no painel.
-3. Se quiser reabrir o microfone depois de cada resposta falada, marque **Continuar ouvindo depois de cada resposta**. A opção começa desmarcada. O microfone para antes da transcrição e da resposta. Para encerrar use ×, Esc ou diga “Jarvis, parar conversa” enquanto estiver ouvindo. Trocar de aba também fecha a conversa. Cancelar durante a geração interrompe a leitura, mas a resposta do Qwen pode chegar ao histórico.
-4. **Testar voz** permite ouvir a voz selecionada quando a captura estiver parada. **Ouvir resposta** lê a última resposta do chat. Em português, o navegador prioriza as vozes locais pt-BR. Em inglês, prioriza en-US. Se nenhuma estiver disponível, instale uma voz pelo menu Acessibilidade do macOS, reinicie o navegador e tente novamente. Nenhuma voz remota é selecionada.
+2. Quando aparecer **Ouvindo**, fale e faça uma pausa de cerca de 0,7 segundo ou clique em **Enviar agora**. O limite é 40 segundos por fala, com encerramento após 12 segundos sem detectar voz. Confira a transcrição que aparece no painel.
+3. Se quiser reabrir o microfone depois de cada resposta falada, marque **Continuar ouvindo depois de cada resposta**. A opção começa desmarcada. O microfone para antes da transcrição e da resposta. Para encerrar use ×, Esc ou diga “Jarvis, parar conversa” enquanto estiver ouvindo. Trocar de aba também fecha a conversa. Clique em **Minha vez** para interromper a geração ou a leitura e falar de novo. A interrupção é por botão. Respostas já concluídas continuam no histórico.
+4. Para comparar as vozes, cancele a escuta, escolha **Alex**, **Dora** ou **Santa** e clique em **Testar voz**. Alex é a opção inicial. A escolha fica neste navegador. Em inglês são usadas as vozes locais do sistema. **Ouvir resposta** lê a última resposta do chat.
 
 ### Exemplos
 
@@ -27,7 +32,7 @@ Na primeira instalação, o atalho usa o Homebrew para instalar o whisper.cpp e 
 - “Abra a central de homologação.” Abre a seção no painel sem rodar testes.
 - “Quais são as três prioridades para hoje?” Envia a pergunta ao mesmo chat local do projeto. A resposta usa as notas e as amostras do GitHub disponíveis. Verifique informações importantes.
 
-O áudio percorre apenas a conexão de loopback até o whisper-cli, via memória e entrada padrão. O MyJarvis não grava arquivos de áudio. Perguntas ao Qwen e respostas ficam no histórico SQLite e nos backups locais. Comandos de navegação não entram no chat. A fala não executa comandos de Terminal, alterações de banco, publicação ou envio automático de mensagens. Não há escuta permanente por palavra de ativação.
+O áudio circula apenas no Mac, via loopback e memória. O MyJarvis não grava arquivos de áudio. Perguntas ao Qwen e respostas ficam no histórico SQLite e nos backups locais. Comandos de navegação não entram no chat. A fala não executa comandos de Terminal, alterações de banco, publicação ou envio automático de mensagens. Não há escuta permanente por palavra de ativação.
 
 ## Painel no Mac Mini
 
@@ -85,7 +90,7 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.3.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.4.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
 ## Central de Homologação · 1.1
 
