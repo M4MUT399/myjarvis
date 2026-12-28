@@ -69,3 +69,19 @@ test('Optional embeddings fall back locally when Ollama has no model',async t=>{
   assert.equal(result.mode,'fallback')
   assert.match(result.text,/revline/)
 })
+
+test('PR inventory shows opening dates and never passes the snapshot date as one',async()=>{
+  const pr=(number,created)=>({type:'PR',number,title:'Ajuste na tela inicial',created,files:[]})
+  const row={repo:'revline',sha:'deadbeef',at:Date.parse('2026-12-28T01:00:00Z'),index:inventory([]),sources:[],overlap:[],issues:0,prs:2,
+    items:[pr(146,'2026-12-20T10:00:00Z'),pr(98)]}
+  const {text}=await retrieve([row],'quais PRs?',false,2300)
+  assert.match(text,/#146 OPEN since 2026-12-20/)
+  assert.match(text,/#98 OPEN Ajuste/)
+  assert.match(text,/opening dates unknown for 1/)
+  assert.match(text,/snapshot 2026-12-28/)
+})
+test('The spoken inventory fits thirteen PRs',async()=>{
+  const items=Array.from({length:13},(_,i)=>({type:'PR',number:100+i,title:'Título de tamanho comum para um PR',created:'2026-12-20T10:00:00Z',files:[]}))
+  const {text}=await retrieve([{repo:'revline',sha:'a',at:1,index:inventory([]),sources:[],overlap:[],items,merged:[],issues:0,prs:13}],'PRs',false,2300)
+  assert.match(text,/13\/13/)
+})

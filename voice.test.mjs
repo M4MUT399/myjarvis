@@ -29,9 +29,14 @@ test('TTS allows only matching local voices with Brazil first and keeps code and
 test('Capture waits through short pauses, times out in silence and caps continuous speech',()=>{
   const quiet=new Int16Array(1600),sound=new Int16Array(1600).fill(2500)
   const vad=detector()
-  for(let i=0;i<3;i++)vad(sound)
+  for(let i=0;i<10;i++)vad(sound)
   for(let i=0;i<6;i++)assert.equal(vad(quiet).done,false)
   assert.deepEqual(vad(quiet),{speech:true,done:true,level:0})
+  // A lone wake word (0.3 s) waits 1.3 s for the question instead of 0.68 s.
+  const wake=detector()
+  for(let i=0;i<3;i++)wake(sound)
+  for(let i=0;i<12;i++)assert.equal(wake(quiet).done,false)
+  assert.equal(wake(quiet).done,true)
   const silent=detector(),continuous=detector()
   for(let i=0;i<119;i++)silent(quiet)
   assert.deepEqual(silent(quiet),{speech:false,done:true,level:0})
@@ -48,7 +53,9 @@ test('WAV serialization accepts only bounded mono 16 kHz PCM',()=>{
 })
 async function request(fn,extra={},res=new EventEmitter()){
   let result
-  const req=Readable.from([Buffer.alloc(16000)])
+  const pcm=Buffer.alloc(16000)
+  for(let i=0;i<8000;i++)pcm.writeInt16LE(Math.round(3000*Math.sin(i/5)),i*2)
+  const req=Readable.from([extra.silent?Buffer.alloc(16000):pcm])
   req.headers={'content-length':'16000','content-type':'application/octet-stream',...extra}
   await fn(req,res,(body,status=200)=>{result={body,status}})
   return result
@@ -91,31 +98,127 @@ test('Decoder handles split JSON, UTF-8 characters and final row without newline
   const stream=new ReadableStream({start(c){for(const b of data)c.enqueue(Uint8Array.of(b));c.close()}})
   assert.deepEqual(await Array.fromAsync(lines(stream)),[{delta:'Olá'},{done:true}])
 })
-test('Voice uses a smaller local model and emits content, excluding reasoning',async()=>{
+test('Voice prefers local 8B and emits content, excluding reasoning',async()=>{
   const out=[]
   const request=async(url,init)=>{
     assert.equal(url,'http://127.0.0.1:11434/api/chat')
     const body=JSON.parse(init.body)
-    assert.equal(body.model,'qwen3:1.7b')
+    assert.equal(body.model,'qwen3:8b')
     assert.equal(body.stream,true)
     assert.equal(body.think,false)
     return new Response('{"message":{"thinking":"private"}}\n{"message":{"content":"Olá. "}}\n{"message":{"content":"Tudo bem?"},"done":true}\n')
   }
   const response=await spokenReply([],false,new AbortController().signal,x=>out.push(x),request)
-  assert.deepEqual(out,['Olá. ','Tudo bem?'])
+  // Held until the opening is checked; short replies arrive whole.
+  assert.deepEqual(out,['Olá. Tudo bem?'])
   assert.equal(response.answer,'Olá. Tudo bem?')
+  const long=[],first='Brasília é a capital do Brasil desde 1960, planejada por Lúcio Costa. '
+  await spokenReply([],false,new AbortController().signal,x=>long.push(x),async()=>new Response(
+    JSON.stringify({message:{content:first}})+'\n'+JSON.stringify({message:{content:'Fica no Centro-Oeste.'},done:true})+'\n'))
+  assert.deepEqual(long,[first,'Fica no Centro-Oeste.'])
 })
-test('Voice retries only a missing model on local 8B, refuses truncated streams',async()=>{
+test('Voice falls back to 1.7B only when 8B is missing, refuses truncated streams',async()=>{
   const models=[]
   await assert.rejects(spokenReply([],true,new AbortController().signal,()=>{},async(url,init)=>{
     models.push(JSON.parse(init.body).model)
     return models.length===1?new Response('',{status:404}):new Response('{"message":{"content":"Started"}}')
   }),/offline/)
-  assert.deepEqual(models,['qwen3:1.7b','qwen3:8b'])
+  assert.deepEqual(models,['qwen3:8b','qwen3:1.7b'])
   assert.equal(neuralEngine('/missing-voice-dir'),null)
 })
 test('Recognition variants for Jarvis and Revline preserve safe command boundaries',()=>{
   assert.equal(intent('Jervis, quais são as minhas pendências?').type,'pending')
   assert.equal(intent('Jarvis, Abro Revelini.').project,'Revline')
   assert.equal(intent('Jarrvis, publique a alteração.').type,'ask')
+})
+
+import {voicePrompt,usableHistory,aboutProject,projectScope,voiceContext} from './conversation.mjs'
+import {echoes,looping,voiced} from './voice-utils.js'
+const note='Lembrete fictício: conferir as cores do painel de exemplo antes da reunião semanal com a equipe de testes.'
+test('Regression 1.5: the spoken question is its own turn and notes reach only project questions',()=>{
+  const notes=[{text:note,note:false,done:false}]
+  const general=voicePrompt({project:'Revline',question:'Qual é a capital do Brasil?',notes,evidence:'[1] PR #146'})
+  assert.equal(general.length,2)
+  assert.deepEqual(general.at(-1),{role:'user',content:'Qual é a capital do Brasil?'})
+  assert(!general[0].content.includes('cores do painel de exemplo')&&!general[0].content.includes('PR #146'))
+  const spec=voicePrompt({project:'Revline',question:'Quais PRs estão abertas no projeto?',notes,evidence:'[1] PR #146'})
+  assert(spec[0].content.includes('cores do painel de exemplo')&&spec[0].content.includes('PR #146'))
+  assert.equal(spec.at(-1).content,'Quais PRs estão abertas no projeto?')
+  assert(aboutProject('E a migração 192?')&&!aboutProject('E da França?')&&!aboutProject('Quanto é 7 + 5?'))
+  assert(projectScope('E o segundo?',[{question:'Quais PRs estão abertas?'}]))
+  assert(projectScope('Qual é o mais antigo?',[{question:'Quais PRs estão abertas?'}]))
+  assert(!projectScope('E da França?',[{question:'Qual é a capital do Brasil?'}]))
+  assert(!projectScope('Quanto é sete mais cinco?',[{question:'Crie uma tarefa para revisar o PR 147.'}]))
+  const prior=[{question:'Qual é a capital do Brasil?',answer:'Brasília.'}]
+  assert.equal(voiceContext('E da França?',prior).history.length,1)
+  assert.equal(voiceContext('Quanto é sete mais cinco?',prior).history.length,0)
+})
+test('Regression 1.5: echoed turns stop feeding the model, legitimate repeats and short answers stay',()=>{
+  const rows=[
+    {question:'Quanto é 7 + 5?',answer:'Doze.'},
+    {question:'Quanto é 7 + 5?',answer:'Doze, de novo.'},
+    {question:'Conte uma curiosidade sobre o oceano.',answer:note},
+    {question:'Audite o Revline.',answer:'x'.repeat(900)},
+    {question:'Qual é a capital do Brasil?',answer:'A capital do Brasil é Brasília.'}]
+  const kept=usableHistory(rows,[{text:note}],5)
+  assert.deepEqual(kept.map(r=>r.answer),['Doze.','Doze, de novo.','A capital do Brasil é Brasília.'])
+  assert(echoes(note,[note])&&!echoes('Doze.',['Quanto é sete mais cinco?'])&&!echoes('A capital da França é Paris.',[note]))
+})
+test('Regression 1.5: copied openings are refused before any audio, loops are cut',async()=>{
+  const out=[]
+  const reply=text=>async()=>new Response(JSON.stringify({message:{content:text},done:true})+'\n')
+  await assert.rejects(spokenReply([],false,new AbortController().signal,x=>out.push(x),reply(note),[note]),/echo/)
+  assert.deepEqual(out,[])
+  const ok=await spokenReply([],false,new AbortController().signal,x=>out.push(x),reply('Doze.'),[note])
+  assert.equal(ok.answer,'Doze.')
+  assert(looping('Ainda é a coisa que eu não sei. Eu não sei. Eu não sei. Eu não sei. Eu não sei.'))
+  for(const s of ['Não, não, não. Quanto é 7 + 5?','Sete mais cinco é doze.','2 2 2','Qual é meu nome?'])assert(!looping(s),s)
+})
+test('Regression 1.5: silence never reaches Whisper, loops are rejected, wake word waits',async()=>{
+  assert(!voiced(new Int16Array(48000)))
+  let calls=0
+  const api=voiceEndpoint(()=>({}),async()=>{calls++;return 'Eu não sei. Eu não sei. Eu não sei. Eu não sei.'})
+  assert.deepEqual(await request(api,{silent:true}),{body:{error:'empty'},status:422})
+  assert.equal(calls,0)
+  assert.deepEqual(await request(api),{body:{error:'empty'},status:422})
+  assert.equal(calls,1)
+  assert.equal(intent('Jarvis.').type,'wake')
+  assert.deepEqual(intent('Jarvis, Cria uma missão, Revizar o PR147.'),{type:'task',text:'Revizar o PR147.'})
+  assert.equal(intent('Olá, Jarvis!').type,'hello')
+  assert.equal(intent('Alô, Jarvis. Abra o Revline, por favor.').project,'Revline')
+  assert.equal(intent('Jarvis, quanto é sete mais cinco?').question,'quanto é sete mais cinco?')
+})
+
+import {echoSources,retryPrompt} from './conversation.mjs'
+test('Review 1.5: repeated questions and requested notes are not echoes',()=>{
+  const notes=[{text:note}]
+  const answer='Há dois PRs abertos no Revline, o 146 e o 122, ambos em revisão.'
+  const history=[{question:'Quais PRs estão abertos?',answer}]
+  assert(!echoes(answer,echoSources('Quais PRs estão abertos?',history,notes)))
+  assert(echoes(answer,echoSources('Qual é a versão do projeto?',history,notes)))
+  assert(!echoes(note,echoSources('Leia a minha última missão.',[],notes)))
+  assert(echoes(note,echoSources('Quais PRs estão abertos?',[],notes)))
+  const france=[{question:'E da França?',answer:'A capital da França é Paris.'}]
+  assert(!echoes(france[0].answer,echoSources('E da França?',france,notes)))
+})
+test('Review 1.5: chained follow-ups keep the project scope until a new subject',()=>{
+  const prs={question:'Quais PRs estão abertos?'},second={question:'E o segundo?'}
+  assert(projectScope('E o terceiro?',[prs,second]))
+  assert(!projectScope('E da França?',[prs,{question:'Qual é a capital do Brasil?'}]))
+  assert(!projectScope('E o terceiro?',[second]))
+})
+test('Review 1.5: the retry keeps project evidence and follow-up context, drops the copied note',()=>{
+  const base={project:'Revline',notes:[{text:note}],evidence:'[1] PR #146',history:[{question:'Quais PRs?',answer:'O 146.'}]}
+  const project=retryPrompt({...base,question:'E o segundo?',scoped:true})
+  assert(project[0].content.includes('PR #146')&&!project[0].content.includes('cores do painel de exemplo'))
+  assert.equal(project[1].content,'Quais PRs?')
+  assert(!project.some(m=>m.role==='assistant'))
+})
+test('Review 1.5: a long opening is spoken from a clause boundary, commands accept heard variants',()=>{
+  const feed=sentences()
+  assert.deepEqual(feed('No projeto Revline, os PRs abertos são 146, 133, 118, 122, '),['No projeto Revline, os PRs abertos são 146, 133, 118, 122,'])
+  assert.deepEqual(feed('120 e 117.',true),['120 e 117.'])
+  assert.deepEqual(sentences()('Claro, Edson, '),[])
+  assert.equal(intent('Jarvis abre o projeto Goxl.').project,'Goxl')
+  assert.equal(intent('Jarvis, Abra o Projeto Goço.').project,'Goxl')
 })

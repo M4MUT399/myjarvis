@@ -20,7 +20,7 @@ const metadata=`query($repo:String!,$after:String){
     }
     issues(first:8,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title}}
     pullRequests(first:25,after:$after,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){
-      totalCount pageInfo{endCursor hasNextPage} nodes{number title isDraft headRefOid baseRefName headRefName bodyText changedFiles files(first:100){nodes{path additions deletions}}}
+      totalCount pageInfo{endCursor hasNextPage} nodes{number title createdAt isDraft headRefOid baseRefName headRefName bodyText changedFiles files(first:100){nodes{path additions deletions}}}
     }
   }
 }`
@@ -131,7 +131,7 @@ export async function status(repo){
   const common=x=>({type:'PR',number:x.number,title:clean(x.title,160),
     base:clean(x.baseRefName,90),head:clean(x.headRefName,90),description:sanitize(x.bodyText||'')})
   const pulls=[]
-  for(const x of r.pulls)pulls.push({...common(x),draft:x.isDraft,oid:x.headRefOid,
+  for(const x of r.pulls)pulls.push({...common(x),created:x.createdAt,draft:x.isDraft,oid:x.headRefOid,
     changed:x.changedFiles,...await expandFiles(repo,x)})
   const merged=r.merged.nodes.map(x=>({...common(x),mergedAt:x.mergedAt,mergeSha:x.mergeCommit?.oid}))
   const items=[...pulls,...r.issues.nodes.map(x=>({type:'Issue',number:x.number,title:clean(x.title,160)}))]
@@ -155,7 +155,7 @@ export function documents(rows){
     if(r.error||r.empty){add('GitHub',r.error?'unavailable':'empty',12);continue}
     const x=r.index
     add('GitHub',[
-      r.sha.slice(0,8),new Date(r.at).toISOString(),r.language,
+      r.sha.slice(0,8),'snapshot '+new Date(r.at).toISOString(),r.language,
       r.stale?'STALE snapshot':r.truncated?'partial tree':'filtered tree',x.paths.length+' indexed paths',
       x.tests.length+' test/spec files',x.migrations.length+' migration files',
       x.workflows.length+' workflow files',r.issues+' open issues',r.prs+' open PRs',r.merged?r.merged.length+' recently updated MERGED PRs (sample, not release proof)':'legacy snapshot',r.partial?'partial data':''
@@ -239,17 +239,18 @@ export async function retrieve(rows,question,semantic=false,budget=7500){
   const pulls=rows.flatMap(r=>(r.items||[]).filter(i=>i.type==='PR').map(i=>({repo:r.repo,...i})))
   const orderedPRs=pulls.sort((a,b)=>score('#'+b.number,terms)-score('#'+a.number,terms))
   if(pulls.length){
-    const width=Math.min(126,Math.max(12,Math.floor(limit/pulls.length)-32))
+    const width=Math.min(126,Math.max(12,Math.floor(limit/pulls.length)-46))
     let used=0
+    const undated=pulls.filter(p=>!p.created).length
     for(const pr of orderedPRs){
       const label=pr.repo+'/PR #'+pr.number
-      const line='['+(refs.length+1)+'] '+label+' '+(pr.draft?'DRAFT':'OPEN')+' '+pr.title.slice(0,width)+'\n'
+      const line='['+(refs.length+1)+'] '+label+' '+(pr.draft?'DRAFT':'OPEN')+(pr.created?' since '+pr.created.slice(0,10):'')+' '+pr.title.slice(0,width)+'\n'
       if(text.length+line.length>limit)break
       text+=line
       refs.push(label)
       used++
     }
-    text='Open PR inventory (included / indexed): '+used+'/'+pulls.length+'\n'+text
+    text='Open PR inventory (included / indexed): '+used+'/'+pulls.length+(undated?' · opening dates unknown for '+undated:'')+'\n'+text
   }
   const merged=rows.flatMap(r=>(r.merged||[]).map(p=>({...p,repo:r.repo})))
   const stop=Math.min(text.length+Math.floor(budget*.11),budget)

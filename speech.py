@@ -10,7 +10,10 @@ from kokoro_onnx import Kokoro
 from pywhispercpp.model import Model
 
 root = Path(sys.argv[1]).resolve()
-model = (root / 'ggml-base.bin').resolve(strict=True)
+# Small hears short Portuguese questions better for about 0.1 s more. Base is the fallback.
+small = root / 'ggml-small.bin'
+ready = small.is_file() and not small.is_symlink() and small.stat().st_size == 487601967
+model = (small if ready else root / 'ggml-base.bin').resolve(strict=True)
 recognizer = Model(str(model), n_threads=4, no_context=True, print_progress=False,
                    print_realtime=False, print_timestamps=False, temperature_inc=0.0,
                    redirect_whispercpp_logs_to=None)
@@ -41,7 +44,7 @@ def reply(req):
 
 if '--check' in sys.argv:
     reply({'voice': 'pm_alex', 'text': 'Olá, tudo bem?'})
-    print('OK · Whisper Base e Kokoro em português')
+    print('OK · ' + ('Whisper Small' if ready else 'Whisper Base') + ' e Kokoro em português')
 else:
     for line in sys.stdin:
         try:

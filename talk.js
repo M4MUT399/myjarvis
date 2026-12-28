@@ -11,7 +11,7 @@ export function talk({state,t,headers,ask,add,project}){
   el('voiceOrb').innerHTML=orbit('voice-blue')
   for(let i=0;i<32;i++)bars.append(document.createElement('i'))
   let turn=0,mode='idle',stream,ctx,processor,controller,alarm,chunkEnd,utterance,lang,voices=[]
-  let neural=false,output,playing
+  let neural=false,output,playing,waited=false,detail=''
   const cut=el('voiceInterrupt')
   function unlock(){
     if(!window.AudioContext)return
@@ -97,10 +97,11 @@ export function talk({state,t,headers,ask,add,project}){
   }
   select.onchange=()=>localStorage.setItem('jarvisVoice14-'+lang,select.value)
   synth?.addEventListener('voiceschanged',options)
-  function done(message=t('Sua vez','Your turn')){
-    interrupt();show('idle',message)
+  function done(message=t('Sua vez','Your turn')+detail){
+    interrupt();detail='';show('idle',message)
   }
   function fail(message){
+    detail=''
     hands.checked=false
     done(message)
   }
@@ -188,7 +189,13 @@ export function talk({state,t,headers,ask,add,project}){
     text.textContent=phrase
     let answer=''
     if(cmd.type==='stop')return close()
-    if(cmd.type==='hello'){
+    // A lone "Jarvis": keep listening once, silently, for the question.
+    if(cmd.type==='wake'&&!waited){
+      waited=true
+      return listen(false,t('Pode falar, estou ouvindo…','Go ahead, I’m listening…'))
+    }
+    waited=false
+    if(cmd.type==='hello'||cmd.type==='wake'){
       answer=t('Estou aqui. Por onde vamos começar?', 'I’m here. Where shall we start?')
     }else if(cmd.type==='project'){
       if(!project(cmd.project))return fail(t('Salve os rascunhos antes de mudar de projeto.','Save your drafts before switching projects.'))
@@ -213,7 +220,9 @@ export function talk({state,t,headers,ask,add,project}){
       show('thinking',t('Pensando no Mac…','Thinking on Mac…'))
       const feed=playback(id,true),split=sentences()
       reply.textContent=''
-      answer=await ask(cmd.question,{signal:controller.signal,delta:chunk=>{
+      answer=await ask(cmd.question,{signal:controller.signal,meta:m=>{
+        if(valid(id)&&m.model)detail=' · '+m.model+' · '+(m.ms/1000).toFixed(1).replace('.',state().en?'.':',')+' s'
+      },delta:chunk=>{
         if(!valid(id))return
         reply.textContent+=chunk
         feed(split(chunk))
@@ -244,8 +253,10 @@ export function talk({state,t,headers,ask,add,project}){
       await dispatch(id,data.text)
     }catch{if(valid(id))fail(t('Não consegui processar a fala. Tente de novo.','Voice processing failed. Try again.'))}
   }
-  async function listen(interrupting=false){
+  async function listen(interrupting=false,prompt=null){
     interrupt()
+    if(!prompt)waited=false
+    detail=''
     const id=turn
     if(!interrupting&&state().pending)return fail(t('Aguarde a resposta do chat.','Wait for the chat reply.'))
     if(!navigator.mediaDevices?.getUserMedia||!window.AudioWorkletNode)return fail(t('Abra no Chrome atualizado no Mac.','Open in an updated Chrome browser on Mac.'))
@@ -278,7 +289,7 @@ export function talk({state,t,headers,ask,add,project}){
         if(!heard||pos<4000)return fail(silence)
         transcribe(id,samples.subarray(0,pos))
       }
-      show('record',t('Ouvindo…','Listening…'))
+      show('record',prompt||t('Ouvindo…','Listening…'))
       source.getAudioTracks()[0].onended=()=>{if(valid(id)&&mode==='record')fail(silence)}
       clearTimeout(alarm)
       alarm=setTimeout(()=>chunkEnd?.(),42000)

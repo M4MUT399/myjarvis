@@ -364,7 +364,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.4.0'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.5.0'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -452,13 +452,13 @@ async function chat(action,analysis=false,spokenText=null,voice=null){
   try{
     const res=await fetch('/chat',{method:'POST',signal:voice?.signal,headers:{'X-Jarvis':'1','Content-Type':'application/json'},
       body:JSON.stringify({action,project:current,question,analysis,spoken:spokenText!==null,semantic:$("#semantic").checked,en})})
-    if(!res.ok)throw Error(res.status)
+    if(!res.ok){const info=await res.json().catch(()=>({}));throw Error(info.error==='echo'?'echo':res.status)}
     let rows
     if(voice){
       for await(const event of lines(res.body)){
-        if(event.error)throw Error('502')
+        if(event.error)throw Error(event.error==='echo'?'echo':'502')
         if(event.delta)voice.delta(event.delta)
-        if(event.rows)rows=event.rows
+        if(event.rows){rows=event.rows;voice.meta?.({model:event.model,ms:event.ms})}
       }
       if(!rows)throw Error('502')
     }else rows=await res.json()
@@ -486,6 +486,7 @@ async function chat(action,analysis=false,spokenText=null,voice=null){
       e.message==='422'?t('Sugestões sem referências válidas. Confira as fontes e tente novamente.','Invalid references. Check sources and retry.'):
       e.message==='424'?'ollama pull qwen3:8b':
       e.message==='502'?t('Sem resposta. Verifique o Ollama com ollama list.','No reply. Check Ollama with ollama list.'):
+      e.message==='echo'?t('O modelo repetiu o contexto em vez de responder. Nada foi salvo. Reformule a pergunta.','The model echoed its context instead of answering. Nothing was saved. Rephrase the question.'):
       t('Chat indisponível. Tente novamente.','Chat unavailable. Try again.')
   }finally{
     clearInterval(timer)
