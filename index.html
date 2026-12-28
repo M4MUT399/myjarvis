@@ -326,7 +326,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.1.1'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.1.2'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -444,7 +444,7 @@ function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
   $('#openStage').textContent=t('Central de Homologação','Staging center')
-  $('#local').textContent=t('Espaço local · 1.1.1','Local workspace · 1.1.1')
+  $('#local').textContent=t('Espaço local · 1.1.2','Local workspace · 1.1.2')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')

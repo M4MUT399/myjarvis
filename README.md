@@ -1,6 +1,22 @@
-# MyJarvis · 1.1.1
+# MyJarvis · 1.1.2
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
+
+## Concluir a configuração no Mac Mini
+
+Salve suas edições e aguarde o fim das operações em andamento. Em uma nova aba do Terminal do Mac, execute
+
+```sh
+cd ~/myjarvis && git pull --ff-only && PATH="$(brew --prefix node@24)/bin:$PATH" node abrir-central.mjs --configurar
+```
+
+O modo de configuração roda os testes do painel e inicia a versão atual. Antes de reiniciar uma versão anterior, verifica a identidade do servidor, a fila dos agentes e o estado da homologação. Se uma dessas verificações falhar, ele preserva o processo e avisa no Terminal.
+
+O configurador verifica o SQLite e a cópia do dia (UTC). Se não houver cópia de hoje, cria uma sem sobrescrever arquivos existentes. Se a verificação falhar, interrompe a configuração antes da sincronização. Verifica as sessões do Codex e do Claude Code e consulta os modelos instalados no Ollama. Se o Ollama estiver parado, tenta iniciá-lo em 127.0.0.1 para esta sessão. Mantenha o Terminal aberto se ele iniciou o painel ou o Ollama.
+
+A sincronização atualiza os dados locais dos oito repositórios pelo GitHub CLI. O piloto do PR #147 só executa o ensaio em PostgreSQL descartável após conferir os commits e arquivos previstos. A configuração não instala pacotes, não altera itens de login e não envia missões aos agentes. Supabase e Vercel são opcionais. O relatório apenas conta os registros locais com token, sem testar as credenciais.
+
+Confira no Terminal as linhas **PENDENTE** ou abra `~/.myjarvis` pelo Finder com Command+Shift+G. O relatório `configuracao-*.txt` contém apenas os resultados resumidos. Não compartilhe o arquivo services.json. Se algum token apareceu em uma captura de tela, revogue-o no provedor e substitua-o via `node connect.mjs`.
 
 ## Abrir a Central no Mac Mini
 
@@ -26,7 +42,7 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.1.1 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.1.2 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
 ## Central de Homologação · 1.1
 

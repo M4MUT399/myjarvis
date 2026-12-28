@@ -224,5 +224,5 @@ createServer(async(req,res)=>{
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
   queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id),board,dev)
-  console.log('MyJarvis 1.1.1 → http://127.0.0.1:4310')
+  console.log('MyJarvis 1.1.2 → http://127.0.0.1:4310')
 })

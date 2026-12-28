@@ -15,4 +15,4 @@ echo 'Conferindo a atualização do MyJarvis…'
 git fetch --no-tags origin main
 git merge --ff-only FETCH_HEAD
 [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || fail "A versão local difere do GitHub."
-exec node abrir-central.mjs
+exec node abrir-central.mjs "$@"

@@ -29,17 +29,19 @@ function verifyServer(pid){
   const cwd=optional('/usr/sbin/lsof',['-a','-p',String(pid),'-d','cwd','-Fn']).split('\n').find(s=>s.startsWith('n'))?.slice(1)
   if(!matchesServer({cmd,cwd,uid},root,String(process.getuid())))throw Error('Não consegui confirmar que a porta 4310 pertence a este MyJarvis. Nenhum processo foi encerrado.')
 }
-async function request(path,data){
-  const r=await fetch(new URL(path,page),{signal:AbortSignal.timeout(3000),redirect:'error',
+async function request(path,data,timeout=3000){
+  const r=await fetch(new URL(path,page),{signal:AbortSignal.timeout(timeout),redirect:'error',
     headers:{'X-Jarvis':'1',Origin:new URL(page).origin,'Content-Type':'application/json'},
     ...(data?{method:'POST',body:JSON.stringify(data)}:{})})
   if(!r.ok)throw Error('O servidor local não respondeu como esperado.')
   return r
 }
-async function ready(){
+async function ready(current=false){
   try{
     const r=await request('/homologacao')
-    return r.headers.get('content-type')?.includes('text/html')&&(await r.text()).includes('id="stagePilotPage"')
+    const html=await r.text()
+    return r.headers.get('content-type')?.includes('text/html')&&html.includes('id="stagePilotPage"')&&
+      (!current||html.includes('Revline · 1.1.2'))
   }catch{return false}
 }
 export async function idle(query=request){
@@ -58,13 +60,27 @@ function openPage(){
   run('/usr/bin/open',[page])
 }
 async function main(){
+  const setup=process.argv[2]==='--configurar'
+  async function finish(){
+    if(setup){
+      const id=listener()
+      if(!id)throw Error('Não consegui identificar o painel local.')
+      verifyServer(id)
+      await idle()
+      const {configure}=await import('./configurar.mjs')
+      await configure(async (path,data,ms)=>(await request(path,data,ms)).json())
+    }
+    openPage()
+  }
   if(process.platform!=='darwin')throw Error('Este atalho é para macOS.')
   process.chdir(root)
   const pid=listener()
   if(pid)verifyServer(pid)
-  if(await ready())return openPage()
+  const running=await ready(setup)
+  if(running&&!setup)return openPage()
   console.log('Verificando os arquivos e executando os testes antes de iniciar…')
   execFileSync(process.execPath,['--test','--test-isolation=none',...readdirSync(root).filter(f=>f.endsWith('.test.mjs')||f==='test.mjs')],{stdio:'inherit'})
+  if(running)return finish()
   const job=optional('/bin/launchctl',['print',service])
   if(job&&!job.includes(join(root,'server.mjs')))throw Error('A inicialização automática aponta para outra pasta.')
   const jobPid=Number(job.match(/^\s*pid = (\d+)\s*$/m)?.[1])
@@ -90,7 +106,7 @@ async function main(){
   }
   for(let i=0;i<60;i++){
     await wait(200)
-    if(await ready())return openPage()
+    if(await ready(setup))return finish()
     if(child&&child.exitCode!==null)break
   }
   throw Error('A página da Central não respondeu. Confira as mensagens acima.')
