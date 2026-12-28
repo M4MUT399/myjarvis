@@ -109,7 +109,7 @@ export function stagingPanel(node,t,headers){
       if(ticket===sequence){pr=null;error=e.message==='busy'?'busy':'github'}
     }finally{if(ticket===sequence){loading='';paint()}}
   }
-  return (p,en,rows)=>{
+  return (p,en,rows,standalone=false)=>{
     const revision=JSON.stringify(rows.map(r=>[r.repo,r.at,r.stale]))
     if(project===p&&lang===en&&key===revision)return
     const switched=project!==p
@@ -125,6 +125,7 @@ export function stagingPanel(node,t,headers){
       else paint()
     }
     const pulls=rows.flatMap(r=>(r.items||[]).filter(x=>x.type==='PR').map(item=>({...item,repo:r.repo,stale:r.stale})))
+    if(standalone)return
     if(!rows.length){
       node('p',t('Atualize o GitHub para listar os PRs do projeto.','Refresh GitHub to list project PRs.'),host)
       return

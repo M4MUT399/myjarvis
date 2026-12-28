@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central de Homologação · MyJarvis</title>
+<style>/* dashboard styles */
+#staging{margin-top:24px}
+#staging strong{font-size:clamp(23px,4vw,32px)}
+</style>
+<main id="stagePilotPage">
+<header>
+  <strong><i>◈</i>MyJarvis</strong><small>Revline · 1.1.1</small>
+  <a id="backHome" class="push" href="/">Visão geral</a>
+  <button id="lang">EN</button>
+</header>
+<article id="staging">
+  <strong>Central de Homologação</strong>
+  <p id="opening">Abrindo o piloto do Revline…</p>
+</article>
+</main>
+<script type="module">
+const host=document.getElementById('staging')
+const lang=document.getElementById('lang')
+function node(tag,value,parent){
+  const el=document.createElement(tag)
+  el.textContent=value
+  parent.append(el)
+  return el
+}
+try{
+  const {stagingPanel}=await import('/staging.js')
+  let en=localStorage.lang==='en'
+  const t=(pt,english)=>en?english:pt
+  const headers={'X-Jarvis':'1','Content-Type':'application/json'}
+  const show=stagingPanel(node,t,headers)
+  function render(){
+    document.documentElement.lang=en?'en':'pt-BR'
+    lang.textContent=en?'PT':'EN'
+    document.getElementById('backHome').textContent=t('Visão geral','Overview')
+    document.title=t('Central de Homologação','Staging center')+' · MyJarvis'
+    show('Revline',en,[],true)
+  }
+  lang.onclick=()=>{en=!en;localStorage.lang=en?'en':'pt';render()}
+  render()
+}catch{
+  host.replaceChildren()
+  node('strong','Central de Homologação',host)
+  node('p','Não foi possível carregar a Central. Verifique o servidor do MyJarvis e recarregue a página.',host)
+  node('button','Recarregar',host).onclick=()=>location.reload()
+}
+</script>
+</html>

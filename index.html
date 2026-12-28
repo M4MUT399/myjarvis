@@ -156,6 +156,10 @@ nav .dbState.check{color:#ffd090}
 .studio details[open] b{display:block}
 .studio pre{max-height:260px;overflow:auto;background:#080f17;padding:10px}
 .studio label{line-height:1.6}
+#openStage,#backHome{padding:11px 15px;border-radius:10px;font-weight:650;font-size:14px;border:1px solid transparent}
+#backHome{background:#15202d;border-color:#ffffff20}
+#openStage:focus-visible,#backHome:focus-visible{outline:3px solid white;outline-offset:2px}
+@media(max-width:580px){#openStage{width:100%;order:4;justify-content:center}#lang{margin-left:auto}}
 #staging{margin:0 0 18px;background:linear-gradient(112deg,#11252a,#111b2a);border-color:#2d484d;overflow-wrap:anywhere}
 #staging a{color:#8de7d6;text-decoration:underline;text-underline-offset:4px;padding:6px 0;border:0;font-size:14px}
 #staging small{line-height:1.55}
@@ -172,7 +176,12 @@ nav .dbState.check{color:#ffd090}
 .stageGrid .verified{color:#89f1d7;background:#12332f;border-color:#246359}
 </style>
 <main>
-<header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><button class="push" id="lang"></button><button id="sync"></button></header>
+<script>
+function openOldLink(){if(location.hash==='#staging')location.replace('/homologacao')}
+addEventListener('hashchange',openOldLink)
+openOldLink()
+</script>
+<header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><a class="push primary" id="openStage" href="/homologacao" target="_blank" rel="noopener">Central de Homologação</a><button id="lang"></button><button id="sync"></button></header>
 <div id="clock"></div>
 <div class="row"><h1 id="headline"></h1><button class="push" id="daily"></button><button id="report"></button><button class="primary" id="brief"></button></div>
 <div role="status" id="notice"></div>
@@ -317,7 +326,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.1'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.1.1'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -434,7 +443,8 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#local').textContent=t('Espaço local · 1.1','Local workspace · 1.1')
+  $('#openStage').textContent=t('Central de Homologação','Staging center')
+  $('#local').textContent=t('Espaço local · 1.1.1','Local workspace · 1.1.1')
   $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
   $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')

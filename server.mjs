@@ -17,6 +17,8 @@ import {agentStatus,createQueue} from './missions.mjs'
 process.umask(0o077)
 const modules=new Map(['panel.js','reader.js','sources.js','audits.js','board.js','findings.js','flow.js','studio.js','staging.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
 const html=readFileSync(new URL('./index.html',import.meta.url))
+const stagePage=readFileSync(new URL('./homologacao.html',import.meta.url),'utf8')
+  .replace('/* dashboard styles */',()=>html.toString().split('<style>')[1].split('</style>')[0])
 const dir=homedir()+'/.myjarvis'
 const memory=openMemory(dir)
 const audits=auditLog(memory.db)
@@ -180,15 +182,16 @@ createServer(async(req,res)=>{
     res.end(JSON.stringify(value))
   }
   // Allow links to the dashboard, never cross-site calls to its data APIs.
-  const documentNavigation = req.method==='GET' && req.url.split('?')[0]==='/' &&
+  const page=req.url.split('?')[0]
+  const documentNavigation = req.method==='GET' && ['/', '/homologacao'].includes(page) &&
     req.headers['sec-fetch-mode']==='navigate' && req.headers['sec-fetch-dest']==='document'
   if(req.headers.host!=='127.0.0.1:4310'|| (!documentNavigation &&
     ![undefined,'none','same-origin'].includes(req.headers['sec-fetch-site']))) return send({},403)
   if(req.method==='POST' && req.headers.origin==='http://127.0.0.1:4310' && req.headers['x-jarvis']==='1')return post(req,send).catch(()=>send({},400))
   if(req.method!=='GET')return send({},403)
-  if(req.url.split('?')[0]==='/'){
+  if(page==='/'||page==='/homologacao'){
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
-    return res.end(html)
+    return res.end(page==='/'?html:stagePage)
   }
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.url==='/day'&&req.headers['x-jarvis']==='1'){
@@ -221,5 +224,5 @@ createServer(async(req,res)=>{
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
   queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id),board,dev)
-  console.log('MyJarvis 1.1 → http://127.0.0.1:4310')
+  console.log('MyJarvis 1.1.1 → http://127.0.0.1:4310')
 })

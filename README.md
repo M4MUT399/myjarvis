@@ -1,8 +1,20 @@
-# MyJarvis · 1.1
+# MyJarvis · 1.1.1
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
 
-## Atualizar das versões 0.3 a 1.0
+## Abrir a Central no Mac Mini
+
+Use o botão **Central de Homologação** no topo do painel ou abra http://127.0.0.1:4310/homologacao no Mac. A página abre diretamente o piloto do Revline, mesmo se outro projeto estiver selecionado.
+
+Se ainda estiver na versão anterior com a Central de Desenvolvimento, aguarde a conclusão das operações e salve as edições. Em uma nova aba do Terminal, execute
+
+```sh
+cd ~/myjarvis && git pull --ff-only && PATH="$(brew --prefix node@24)/bin:$PATH" node abrir-central.mjs
+```
+
+Nas próximas vezes, clique duas vezes em **Abrir-Central.command** na pasta myjarvis. O atalho confere a origem e atualiza a branch main. O iniciador reconhece o servidor desta pasta e verifica a fila de agentes e a homologação antes de reiniciar uma versão antiga. Se o servidor for manual, deixe a nova janela aberta. Abrir a página não executa a homologação.
+
+## Atualização manual das versões 0.3 a 1.1
 
 Se quiser uma cópia legível das missões, clique em **Baixar resumo**. Aguarde a fila terminar. Pare o servidor manual com Control+C e rode no Terminal do Mac Mini.
 
@@ -14,7 +26,7 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.1 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.1.1 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
 ## Central de Homologação · 1.1
 
