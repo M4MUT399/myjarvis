@@ -181,11 +181,32 @@ function openOldLink(){if(location.hash==='#staging')location.replace('/homologa
 addEventListener('hashchange',openOldLink)
 openOldLink()
 </script>
-<header><strong><i>◈</i>MyJarvis</strong><small id="local"></small><a class="push primary" id="openStage" href="/homologacao" target="_blank" rel="noopener">Central de Homologação</a><button id="lang"></button><button id="sync"></button></header>
-<div id="clock"></div>
-<div class="row"><h1 id="headline"></h1><button class="push" id="daily"></button><button id="report"></button><button class="primary" id="brief"></button></div>
+<aside id="rail"></aside>
+<header id="mast">
+<div id="brand">My<span>Jarvis</span></div><small id="local"></small>
+<div id="clock" class="push"></div>
+<button id="lang"></button><button id="sync"></button>
+</header>
+<div id="overview">
+<h1 class="sr" id="headline"></h1>
+<div id="scene">
+<div id="sky"></div>
+<svg id="network" aria-hidden="true"></svg>
+<div id="agentsMap"></div>
+<button id="core"></button>
+<button id="motion"></button>
+</div>
+<nav id="projectTabs"></nav>
 <div role="status" id="notice"></div>
-<nav></nav>
+<div id="instruments">
+<article id="activity"><div class="row"><strong id="actTitle"></strong><select class="push" id="period"></select></div>
+<div id="volume"></div><div id="plot"></div></article>
+<article id="machine"><div class="row"><strong id="machineTitle"></strong><small id="machineStamp" class="push"></small></div>
+<div id="meters"></div></article>
+</div>
+<div class="row" id="workspace"><strong id="projectName"></strong><button class="push" id="daily"></button><button id="report"></button><button id="brief"></button></div>
+</div>
+<div id="work">
 <article id="staging"></article>
 <article id="auditPanel">
 <div class="row"><strong id="auditTitle"></strong><small id="auditStamp"></small>
@@ -233,25 +254,25 @@ openOldLink()
 <div class="row"><button id="dismiss" autofocus></button><button class="primary push" id="confirm" disabled></button></div>
 </dialog>
 
-<article class="facts">
+<article class="facts" id="evidence">
 <div class="row"><strong id="evidenceTitle"></strong><small class="push" id="updated"></small></div>
 <div id="facts"></div>
 <details id="services"><summary>Supabase · Vercel</summary><p id="serviceHelp"></p><button id="inspect"></button><div id="serviceResults" role="status"></div></details>
 <details id="browse"><summary id="searchTitle"></summary><input id="lookup" type="text" maxlength="120"><div id="matches"></div></details>
 </article>
-<section>
+<section id="tasks">
 <article><h2 id="project"></h2>
 <form class="row"><select id="kind"></select><input type="text" maxlength="500" required id="task"><button class="primary" id="add"></button></form>
 <p id="memoryError" role="alert"></p><div id="items"></div></article>
 <article><h2>GitHub</h2><div id="repos"></div><small id="hint"></small></article>
 </section>
-<article style="margin-top:18px">
+<article id="assistant" style="margin-top:18px">
 <div class="row"><strong>Jarvis</strong><small>Qwen3 8B · Ollama</small><button class="push" id="clear"></button></div>
 <p id="scope"></p><button id="analyze" style="margin-bottom:16px"></button> <label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:16px"><input type="checkbox" id="semantic"><small id="semanticLabel"></small></label><div id="thread" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></div>
 <form class="row" id="chat"><input type="text" id="question" required maxlength="1500"><button class="primary" id="ask"></button></form>
 <p role="status" id="feedback"></p></article>
 <small id="health"></small><p id="privacy"></p>
-</main>
+</div></main>
 <dialog id="viewer" aria-labelledby="viewerTitle">
 <div class="row readerBar"><strong id="viewerTitle"></strong><button class="push" id="viewerPrint"></button><button id="viewerClose" autofocus></button></div>
 <div id="viewerBody"></div>
@@ -263,6 +284,7 @@ openOldLink()
 </dialog>
 <div id="paper"></div>
 <script type="module">
+import {dashboard} from './dashboard.js'
 import {reader} from './reader.js'
 import {mount} from './panel.js'
 const $=s=>document.querySelector(s)
@@ -273,6 +295,7 @@ let data=Object.fromEntries(Object.keys(projects).map(p=>[p,[]]))
 let saving=false,loaded=false
 const headers={'X-Jarvis':'1','Content-Type':'application/json'}
 const view=reader(t,save)
+const dash=dashboard({t,headers,projects})
 const center=mount({node,t,headers,view})
 async function save(action,fields={}){
   if(saving)return
@@ -326,7 +349,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.1.2'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.2.0'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -366,9 +389,10 @@ function facts(){
 async function health(){
   try{
     const res=await (await fetch('/health',{headers})).json()
+    dash.health(res)
     const gb=x=>(x/1073741824).toFixed(1)+' GiB'
     $('#health').textContent=[t('Carga média (1 min) ','Load (1 min) ')+res.load.toFixed(2),t('RAM livre ','Free RAM ')+gb(res.free)+' / '+gb(res.ram),t('Disco livre ','Free disk ')+gb(res.disk),res.models?'Ollama · '+(res.models.join(', ')||'—'):t('Ollama indisponível','Ollama offline')].join('  ·  ')
-  }catch{$('#health').textContent=t('Servidor indisponível','Server unavailable')}
+  }catch{dash.health(null);$('#health').textContent=t('Servidor indisponível','Server unavailable')}
 }
 let pending=false, request=0
 function chatLabels(){
@@ -443,26 +467,14 @@ $('#clear').onclick=()=>{if(confirm(t('Apagar o histórico de ','Delete chat his
 function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
-  $('#openStage').textContent=t('Central de Homologação','Staging center')
-  $('#local').textContent=t('Espaço local · 1.1.2','Local workspace · 1.1.2')
-  $('#sync').textContent=t('Atualizar GitHub','Refresh GitHub')
   $('#headline').textContent=t('Visão geral','Overview')
-  $('#brief').textContent=t('↓  Baixar resumo','↓  Download brief')
-  $('#clock').textContent='ORLANDO, FL  /  '+new Date().toLocaleDateString(document.documentElement.lang,{timeZone:'America/New_York',dateStyle:'long'}).toUpperCase()
-  $('nav').replaceChildren()
-  for(const [name,rs] of Object.entries(projects)){
-    const b=node('button',name,$('nav'))
-    const icon=document.createElement('i')
-    icon.textContent=name[0]
-    b.prepend(icon)
-    b.className=current===name?'active':''
-    b.setAttribute('aria-pressed',current===name)
-    const count=data[name].filter(m=>!m.note&&!m.done).length
-    node('small',count+t(count===1?' pendente':' pendentes',' pending')+' · '+rs.length+' repo'+(rs.length>1?'s':''),b)
-    b.onclick=()=>{current=name;$('#lookup').value='';$('#browse').open=false;chat("history");$('#task').value='';render()}
-  }
+  dash.render(current,data,stats,loaded,name=>{
+    if(current===name)return
+    current=name;$('#lookup').value='';$('#browse').open=false;chat("history");$('#task').value='';render()
+  })
   center(current,en,activeRows())
   facts()
+  dash.actions()
   $('#semanticLabel').textContent=t('Busca semântica opcional · nomic-embed-text','Optional semantic search · nomic-embed-text')
   $('#project').textContent=current+' / '+t('Missões e decisões','Missions & decisions')
   const labels=[t('Missão','Mission'),t('Decisão','Decision'),t('Arquitetura','Architecture')]
@@ -592,6 +604,6 @@ if(await save('import',{legacy}) && localStorage.missions && Object.keys(legacy)
   }catch{}
 }
 health()
-setInterval(health,60000)
+setInterval(()=>{if(!document.hidden)health()},30000)
 chat('history')
 </script></html>

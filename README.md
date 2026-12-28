@@ -1,6 +1,22 @@
-# MyJarvis · 1.1.2
+# MyJarvis · 1.2.0
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
+
+## Painel 1.2 no Mac Mini
+
+Salve o que estiver editando e aguarde o fim de missões, conversas e consultas em andamento. Para atualizar o painel do servidor já configurado, abra uma aba do Terminal no Mac e execute
+
+```sh
+cd ~/myjarvis && git pull --ff-only && PATH="$(brew --prefix node@24)/bin:$PATH" node abrir-central.mjs --painel
+```
+
+O atalho abre a visão geral em http://127.0.0.1:4310/ e mantém a Central de Homologação em http://127.0.0.1:4310/homologacao. Se houver um LaunchAgent desta instalação, ele é reutilizado. Um servidor manual iniciado pelo atalho continua dependendo do Terminal.
+
+- Os agentes abrem a área de revisão do projeto selecionado. O símbolo central abre o chat. As linhas iluminadas ilustram a organização do painel. Nenhum agente recebe uma missão ao clicar nesses atalhos.
+- Os cartões mostram os repositórios configurados, os PRs abertos do último índice consultado e as missões pendentes. Se faltar uma contagem de PRs, aparece um traço. Use **Atualizar GitHub** para renovar a consulta.
+- O gráfico reúne as últimas 10, 20 ou 60 execuções concluídas ou parciais de todos os projetos. Cada ponto corresponde a uma execução, em ordem cronológica, sem escala de tempo proporcional. Passe o mouse ou use Tab para ler os detalhes. O total soma só os tokens informados pelos agentes. Lacunas indicam consumo desconhecido. As contagens podem variar entre provedores.
+- O painel consulta a máquina a cada 30 segundos com a aba visível. CPU é a utilização média na amostra de meio segundo. Carga é a média do último minuto. Memória e disco indicam a fração não livre calculada pelo sistema operacional. A memória inclui cache, e a capacidade disponível em volumes APFS pode variar.
+- Use o botão de pausa no canto da paisagem para interromper a animação. A escolha fica no navegador. A imagem e os gráficos são locais, sem CDN ou chamadas ao Pinterest.
 
 ## Concluir a configuração no Mac Mini
 
@@ -42,7 +58,7 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.1.2 no topo e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.2.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
 ## Central de Homologação · 1.1
 

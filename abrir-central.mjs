@@ -41,7 +41,7 @@ async function ready(current=false){
     const r=await request('/homologacao')
     const html=await r.text()
     return r.headers.get('content-type')?.includes('text/html')&&html.includes('id="stagePilotPage"')&&
-      (!current||html.includes('Revline · 1.1.2'))
+      (!current||html.includes('Revline · 1.2.0'))
   }catch{return false}
 }
 export async function idle(query=request){
@@ -61,6 +61,7 @@ function openPage(){
 }
 async function main(){
   const setup=process.argv[2]==='--configurar'
+  const dashboard=process.argv[2]==='--painel'
   async function finish(){
     if(setup){
       const id=listener()
@@ -70,14 +71,18 @@ async function main(){
       const {configure}=await import('./configurar.mjs')
       await configure(async (path,data,ms)=>(await request(path,data,ms)).json())
     }
-    openPage()
+    if(dashboard){
+      const url=new URL('/',page).href
+      console.log('MyJarvis · '+url)
+      run('/usr/bin/open',[url])
+    }else openPage()
   }
   if(process.platform!=='darwin')throw Error('Este atalho é para macOS.')
   process.chdir(root)
   const pid=listener()
   if(pid)verifyServer(pid)
-  const running=await ready(setup)
-  if(running&&!setup)return openPage()
+  const running=await ready(setup||dashboard)
+  if(running&&!setup)return finish()
   console.log('Verificando os arquivos e executando os testes antes de iniciar…')
   execFileSync(process.execPath,['--test','--test-isolation=none',...readdirSync(root).filter(f=>f.endsWith('.test.mjs')||f==='test.mjs')],{stdio:'inherit'})
   if(running)return finish()
@@ -106,7 +111,7 @@ async function main(){
   }
   for(let i=0;i<60;i++){
     await wait(200)
-    if(await ready(setup))return finish()
+    if(await ready(setup||dashboard))return finish()
     if(child&&child.exitCode!==null)break
   }
   throw Error('A página da Central não respondeu. Confira as mensagens acima.')

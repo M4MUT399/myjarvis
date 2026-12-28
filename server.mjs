@@ -1,3 +1,5 @@
+import {usage,cpuSample,recentRuns} from './telemetry.mjs'
+import {setTimeout as wait} from 'node:timers/promises'
 import {staging} from './staging.mjs'
 import {development} from './development.mjs'
 import {diagnosis} from './diagnosis.mjs'
@@ -15,8 +17,10 @@ import {generateLocal,rules} from './agents.mjs'
 import {agentStatus,createQueue} from './missions.mjs'
 
 process.umask(0o077)
-const modules=new Map(['panel.js','reader.js','sources.js','audits.js','board.js','findings.js','flow.js','studio.js','staging.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
-const html=readFileSync(new URL('./index.html',import.meta.url))
+const modules=new Map(['dashboard.js','panel.js','reader.js','sources.js','audits.js','board.js','findings.js','flow.js','studio.js','staging.js'].map(name=>['/'+name,readFileSync(new URL('./'+name,import.meta.url))]))
+const city=readFileSync(new URL('./city.webp',import.meta.url))
+const skin=readFileSync(new URL('./dashboard.css',import.meta.url),'utf8')
+const html=readFileSync(new URL('./index.html',import.meta.url),'utf8').replace('</style>',()=>skin+'</style>')
 const stagePage=readFileSync(new URL('./homologacao.html',import.meta.url),'utf8')
   .replace('/* dashboard styles */',()=>html.toString().split('<style>')[1].split('</style>')[0])
 const dir=homedir()+'/.myjarvis'
@@ -66,12 +70,13 @@ async function sync(){
 }
 async function health(){
   const disk=statfsSync(dir)
+  const start=cpuSample(),cpu=wait(500).then(()=>usage(start,cpuSample()))
   let models=null
   try{
     const res=await fetch('http://127.0.0.1:11434/api/tags',{redirect:'error',signal:AbortSignal.timeout(2200)})
     models=(await res.json()).models.map(m=>m.name)
   }catch{}
-  return {load:loadavg()[0],free:freemem(),ram:totalmem(),disk:disk.bavail*disk.bsize,models}
+  return {cpu:await cpu,capacity:disk.blocks*disk.bsize,load:loadavg()[0],free:freemem(),ram:totalmem(),disk:disk.bavail*disk.bsize,models}
 }
 function buildPlan(raw,refs,en){
   const plan=JSON.parse(raw).plan
@@ -193,6 +198,11 @@ createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
     return res.end(page==='/'?html:stagePage)
   }
+  if(req.url==='/city.webp'){
+    res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'private, max-age=3600'})
+    return res.end(city)
+  }
+  if(req.url==='/activity'&&req.headers['x-jarvis']==='1')return send(recentRuns(memory.db))
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.url==='/day'&&req.headers['x-jarvis']==='1'){
     const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',dateStyle:'short'})
@@ -224,5 +234,5 @@ createServer(async(req,res)=>{
   send({},404)
 }).listen(4310,'127.0.0.1',()=>{
   queue=createQueue(memory.db,()=>snapshot,undefined,()=>busy,(p,id)=>audits.summary(p,connection(p),id),board,dev)
-  console.log('MyJarvis 1.1.2 → http://127.0.0.1:4310')
+  console.log('MyJarvis 1.2.0 → http://127.0.0.1:4310')
 })
