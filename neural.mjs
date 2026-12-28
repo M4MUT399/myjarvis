@@ -5,6 +5,31 @@ import {createInterface} from 'node:readline'
 import {fileURLToPath} from 'node:url'
 
 export const voices=['pm_alex','pf_dora','pm_santa']
+// The optional natural voices, each with the quick voice that covers for it.
+export const naturalVoices={cb_masculina:'pm_alex',cb_feminina:'pf_dora'}
+export const fastVoices={st_masculina:'pm_alex',st_feminina:'pf_dora'}
+export function fastEngine(dir){
+  const python=join(dir,'voice-lab','env','bin','python'),root=join(dir,'voice-lab','supertonic-3')
+  try{
+    accessSync(python,constants.X_OK)
+    for(const [name,size] of [['vector_estimator.onnx',256534781],['vocoder.onnx',101424195],['text_encoder.onnx',36416150],['duration_predictor.onnx',3700147]]){
+      const info=lstatSync(join(root,'onnx',name))
+      if(!info.isFile()||info.size!==size)return null
+    }
+    return {python,dir}
+  }catch{return null}
+}
+export function naturalEngine(dir){
+  const python=join(dir,'voice-lab','env','bin','python'),root=join(dir,'voice-lab','chatterbox-rapida')
+  try{
+    accessSync(python,constants.X_OK)
+    for(const [name,size] of [['model.safetensors',963769524],['masculina.safetensors',75276],['feminina.safetensors',75276]]){
+      const info=lstatSync(join(root,name))
+      if(!info.isFile()||info.size!==size)return null
+    }
+    return {python,dir}
+  }catch{return null}
+}
 export function neuralEngine(dir){
   const python=join(dir,'voice-env','bin','python')
   try{
@@ -18,7 +43,7 @@ export function neuralEngine(dir){
 }
 
 // A single serialized local worker shares the two models across turns.
-export function neuralWorker(config){
+export function neuralWorker(config,script='./speech.py',rest=600000){
   let child,timer,active
   const queue=[]
   function stop(){
@@ -32,13 +57,13 @@ export function neuralWorker(config){
   }
   function idle(){
     clearTimeout(timer)
-    timer=setTimeout(stop,600000)
+    timer=setTimeout(stop,rest)
     timer.unref()
   }
   function start(){
     if(child)return
     const {python,dir}=config()
-    const file=fileURLToPath(new URL('./speech.py',import.meta.url))
+    const file=fileURLToPath(new URL(script,import.meta.url))
     const p=child=spawn(python,['-I','-u',file,dir],{stdio:['pipe','pipe','ignore'],
       env:{HOME:process.env.HOME,PATH:'/usr/bin:/bin',TMPDIR:process.env.TMPDIR,LANG:'en_US.UTF-8',OPENBLAS_NUM_THREADS:'1'}})
     const died=()=>{if(p===child)stop()}

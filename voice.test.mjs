@@ -85,7 +85,7 @@ test('Speech service gates input, rejects concurrent use and resumes after cance
 
 import {sentences,lines} from './voice-utils.js'
 import {spokenReply} from './conversation.mjs'
-import {neuralEngine} from './neural.mjs'
+import {neuralEngine,naturalEngine,naturalVoices,voices,fastEngine,fastVoices} from './neural.mjs'
 test('First sentence is spoken once, before the last token, without reading code or URLs',()=>{
   const feed=sentences()
   assert.deepEqual(feed('Vou conferir o Revline.'),[])
@@ -125,6 +125,9 @@ test('Voice falls back to 1.7B only when 8B is missing, refuses truncated stream
   }),/offline/)
   assert.deepEqual(models,['qwen3:8b','qwen3:1.7b'])
   assert.equal(neuralEngine('/missing-voice-dir'),null)
+  assert.equal(naturalEngine('/missing-voice-dir'),null)
+  assert.equal(fastEngine('/missing-voice-dir'),null)
+  for(const quick of [...Object.values(naturalVoices),...Object.values(fastVoices)])assert.ok(voices.includes(quick))
 })
 test('Recognition variants for Jarvis and Revline preserve safe command boundaries',()=>{
   assert.equal(intent('Jervis, quais são as minhas pendências?').type,'pending')
@@ -220,5 +223,58 @@ test('Review 1.5: a long opening is spoken from a clause boundary, commands acce
   assert.deepEqual(feed('120 e 117.',true),['120 e 117.'])
   assert.deepEqual(sentences()('Claro, Edson, '),[])
   assert.equal(intent('Jarvis abre o projeto Goxl.').project,'Goxl')
+  for(const s of ['Jarvis, abra o Opensky.','Abrir Skydive','Abra o controle do Mac, por favor.','Jarvis, abre o Open Sky'])assert.equal(intent(s).type,'desktop',s)
+  for(const s of ['O que é o Skydive?','Jarvis, abra o Opensky e apague meus arquivos'])assert.equal(intent(s).type,'ask',s)
   assert.equal(intent('Jarvis, Abra o Projeto Goço.').project,'Goxl')
+})
+
+import {quickReply,working,overview} from './quick.mjs'
+import {projectPrefix,prepareChat,stopPreparing,pledges} from './conversation.mjs'
+test('perguntas simples sobre PRs saem do inventário',()=>{
+  const pr=(number,created,draft)=>({type:'PR',number,created:created+'T10:00:00Z',draft,title:'fix(x): título '+number})
+  const row={repo:'go-xl',at:Date.now(),prs:3,items:[pr(5,'2026-10-01',true),pr(9,'2026-12-02',false),pr(7,'2026-11-03',true),{type:'Issue',number:1}]}
+  const ask=(q,extra={})=>quickReply(q,{project:'Goxl',rows:[row],repos:['go-xl'],...extra})?.answer
+  for(const q of ['Quais PRs estão abertos no projeto Goxl?','Quais PRS estão abertos?','Quais são os PRs abertos?','Que PRs temos abertos hoje?','Jarvis, me fala os PRs abertos no Goxl'])
+    assert.match(ask(q)||'',/tem 3 PRs abertos\. Fora de rascunho: 9\. Em rascunho: 7 e 5\./,q)
+  assert.match(ask('Quantos PRs estão abertos?'),/3 PRs/)
+  assert.match(ask('Qual é o PR mais antigo?'),/PR 5\. Foi aberto em 1º de outubro.*rascunho.*título 5\./)
+  assert.match(ask('E qual é o mais recente?',{previous:'Quais PRs estão abertos?'}),/PR 9/)
+  for(const q of ['E qual é o mais antigo?','Quais PRs estão abertos no Revline?','Quais PRs estão abertos e travados?','Por que os PRs estão abertos?','Quais PRs foram juntados?','Qual é a capital do Brasil?'])assert.equal(ask(q),undefined,q)
+  assert.equal(ask('Quais PRs estão abertos?',{rows:[{...row,prs:4}]}),undefined)
+  assert.equal(ask('Quais PRs estão abertos?',{rows:[{...row,error:true}]}),undefined)
+  assert.equal(ask('Quais PRs estão abertos?',{rows:[]}),undefined)
+  assert.match(ask('Quantos PRs estão abertos?',{now:Date.now()+2*86400000}),/Li isso no GitHub em/)
+})
+test('o preparo é o começo exato do pedido e pode ser cancelado',async()=>{
+  const input={project:'Revline',notes:[],evidence:'Open PR inventory: 1/1\n[1] a/PR #1 OPEN x\n[2] a/GitHub — dados\n[3] a/b — c\n'}
+  const [{content}]=projectPrefix(input)
+  assert.ok(voicePrompt({...input,question:'Tem bug?',scoped:true})[0].content.startsWith(content))
+  assert.ok(content.endsWith('[1] a/PR #1 OPEN x'))
+  assert.deepEqual(projectPrefix({...input,evidence:''}),[])
+  let aborted=false
+  const done=prepareChat([{role:'system',content}],(url,{signal})=>new Promise((_,no)=>signal.addEventListener('abort',()=>{aborted=true;no(Error('x'))})))
+  stopPreparing();await done
+  assert.ok(aborted)
+})
+
+test('ritmo da fala, sair do projeto e perguntas sobre o que está em execução',()=>{
+  for(const q of ['A sua voz tá muito devagar, eu preciso que ela seja mais rápida.','Fale mais rápido','Jarvis, fala mais rápido por favor','Você está falando muito devagar'])assert.deepEqual(intent(q),{type:'pace',step:1},q)
+  for(const q of ['Fale mais devagar','Sua voz está muito rápida'])assert.deepEqual(intent(q),{type:'pace',step:-1},q)
+  for(const q of ['Fala mais sobre o Revline','O site está muito lento','Fale do projeto mais rápido de lançar?'].slice(0,2))assert.equal(intent(q).type,'ask',q)
+  for(const q of ['Eu quero que você saia do projeto Revline.','Vamos sair do projeto Reveline e olhar o My Jarvis','Sai do projeto','Feche este projeto'])assert.equal(intent(q).type,'leave',q)
+  assert.equal(intent('Quando sai o projeto?').type,'ask')
+  assert.match(working('E agora já vai funcionar, você já tá fazendo o que eu pedir?',()=>0).answer,/não estou executando nada/)
+  assert.match(working('Você está fazendo a análise?',()=>1).answer,/uma análise/)
+  assert.equal(working('O que você acha?',()=>0),null)
+  const all=[{name:'Revline',repos:['a'],rows:[{prs:13}],tasks:1},{name:'Goxl',repos:['b'],rows:[],tasks:0}]
+  assert.equal(overview('Quero fazer um apanhado geral para saber quais são os meus projetos que estão em aberto.',all).answer,'Você tem 2 projetos aqui. Revline: 13 PRs abertos e 1 missão pendente. Goxl: sem leitura completa do GitHub.')
+  assert.equal(overview('Quais PRs estão abertos no projeto?',all),null)
+})
+test('o modelo não promete nem afirma ações que não faz',async()=>{
+  for(const a of ['Entendo, vou ajustar a velocidade da minha voz para ser mais rápida.','Entendo, Edson. Vou sair do projeto Revline.','Sim, Edson, estou fazendo o que você pediu.','Já mudei a configuração.','Pode deixar!','Troquei o painel para verde.','Pronto, Edson. Criei a missão.','Feito.'])assert.ok(pledges(a),a)
+  for(const a of ['Não vou mudar nada sem a sua confirmação.','Estou bem, e você?','Brasília é a capital do Brasil.','Você já abriu 13 PRs.','Estou aqui para ajudar.','Abril tem 30 dias.','Criar isso leva tempo.'])assert.ok(!pledges(a),a)
+  const body=JSON.stringify({message:{content:'Entendo, vou ajustar isso.'},done:true})+'\n'
+  let said=''
+  await assert.rejects(spokenReply([],false,new AbortController().signal,x=>{said+=x},async()=>new Response(body)),/pledge/)
+  assert.equal(said,'')
 })

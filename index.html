@@ -185,7 +185,7 @@ openOldLink()
 <header id="mast">
 <div id="brand">My<span>Jarvis</span></div><small id="local"></small>
 <div id="clock" class="push"></div>
-<button id="voiceOpen"></button><button id="lang"></button><button id="sync"></button>
+<button id="voiceOpen"></button><button id="desktopOpen"></button><button id="lang"></button><button id="sync"></button>
 </header>
 <div id="overview">
 <h1 class="sr" id="headline"></h1>
@@ -263,7 +263,7 @@ openOldLink()
 <section id="tasks">
 <article><h2 id="project"></h2>
 <form class="row"><select id="kind"></select><input type="text" maxlength="500" required id="task"><button class="primary" id="add"></button></form>
-<p id="memoryError" role="alert"></p><div id="items"></div></article>
+<p id="memoryError" role="alert"></p><div id="items"></div><details id="actionLog"><summary id="actionTitle"></summary><div id="actionRows"></div></details></article>
 <article><h2>GitHub</h2><div id="repos"></div><small id="hint"></small></article>
 </section>
 <article id="assistant" style="margin-top:18px">
@@ -288,7 +288,7 @@ openOldLink()
 <div id="voiceState" role="status"></div>
 <div id="voiceLevel" aria-hidden="true"></div>
 <div id="voiceLog"><div id="voiceText"></div><div id="voiceReply"></div></div>
-<div id="taskOffer" hidden><label for="voiceTask" id="voiceTaskLabel"></label><textarea id="voiceTask" rows="3" maxlength="500"></textarea>
+<div id="taskOffer" hidden><label for="voiceTask" id="voiceTaskLabel"></label><textarea id="voiceTask" rows="3"></textarea><img id="offerImage" hidden>
 <button id="voiceSave" class="primary"></button> <button id="voiceDiscard"></button></div>
 <div class="row" id="talkActions"><button id="voiceMain" class="primary"></button><button id="voiceInterrupt" hidden></button><button id="voiceRepeat"></button><button id="voiceEnd"></button></div>
 <label class="row" id="continuous"><input type="checkbox" id="hands"><span id="handsLabel"></span></label>
@@ -364,7 +364,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.5.0'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.6.0'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -410,9 +410,51 @@ async function health(){
   }catch{dash.health(null);$('#health').textContent=t('Servidor indisponível','Server unavailable')}
 }
 let pending=false, request=0, lastReply=''
-const voice=talk({t,headers,state:()=>({current,en,data,loaded,pending,lastReply}),
+function actionLog(rows){
+  const names={task:t('Missão criada','Task created'),decision:t('Decisão registrada','Decision recorded'),complete:t('Missão concluída','Task done'),agent:t('Enviado a agente','Sent to agent'),mac:t('No Mac','On this Mac')}
+  const host=$('#actionRows')
+  $('#actionTitle').textContent=t('Ações feitas por voz','Actions done by voice')+' · '+rows.length+(rows.length===20?'+':'')
+  host.replaceChildren()
+  if(!rows.length)node('p',t('Nenhuma ação por voz neste projeto.','No voice actions in this project.'),host)
+  for(const r of rows)node('p',new Date(r.at).toLocaleString()+' · '+names[r.kind]+(r.mission?' #'+r.mission:'')+' · '+r.text,host)
+}
+async function loadActions(){
+  const project=current
+  try{
+    const res=await fetch('/actions',{method:'POST',headers,body:JSON.stringify({action:'history',project})})
+    if(res.ok&&project===current)actionLog((await res.json()).log)
+  }catch{}
+}
+async function openDesktop(){
+  try{
+    const res=await fetch('/desktop',{method:'POST',headers,body:'{}'})
+    if(res.ok)return
+    throw Error((await res.json()).error)
+  }catch(e){
+    $('#feedback').textContent=e.message==='missing'?t('Opensky não está em Aplicativos.','Opensky is not in Applications.'):t('Não consegui abrir o Opensky.','Could not open Opensky.')
+    $('#feedback').scrollIntoView({block:'center'})
+  }
+}
+$('#desktopOpen').onclick=openDesktop
+const voice=talk({desktop:openDesktop,t,headers,state:()=>({current,en,data,loaded,pending,lastReply}),
   ask:(phrase,voice)=>chat('ask',false,phrase,voice),
-  add:text=>save('add',{text,note:false,architecture:false}),
+  action:async body=>{
+    const res=await fetch('/actions',{method:'POST',headers,body:JSON.stringify(body)})
+    const result=await res.json()
+    if(!res.ok)throw Error(result.error)
+    return result
+  },
+  sync:async()=>{
+    if($('#sync').disabled)return t('A atualização já está em andamento.','A refresh is already running.')
+    if(!await $('#sync').onclick())return t('Não consegui atualizar o GitHub.','Could not refresh GitHub.')
+    const bad=stats.filter(r=>r.error||r.stale).length
+    return t('GitHub atualizado. ','GitHub refreshed. ')+(stats.length-bad)+t(' de ',' of ')+stats.length+t(' repositórios.',' repositories.')+(bad?t(' Os outros ficaram com dados antigos.',' The others kept old data.'):'')
+  },
+  applied:result=>{
+    if(result.notes){data=result.notes;loaded=true;render()}
+    if(result.log)actionLog(result.log)
+    if(result.notice)$('#notice').textContent=result.notice
+  },
   project:name=>{
     if(pending||!Object.hasOwn(projects,name))return false
     if(current!==name&&['#question','#missionText','#task'].some(k=>$(k).value.trim()))return false
@@ -510,7 +552,7 @@ function render(){
   $('#headline').textContent=t('Visão geral','Overview')
   dash.render(current,data,stats,loaded,name=>{
     if(current===name)return
-    current=name;$('#lookup').value='';$('#browse').open=false;chat("history");$('#task').value='';render()
+    current=name;$('#lookup').value='';$('#browse').open=false;chat("history");$('#task').value='';render();loadActions()
   })
   center(current,en,activeRows())
   facts()
@@ -598,7 +640,7 @@ $('form').onsubmit=async e=>{
   const project=current
   if(await save('add',{text,note:$('#kind').selectedIndex!==0,architecture:$('#kind').selectedIndex===2})&&current===project&&$('#task').value.trim()===text)$('#task').value=''
 }
-$('#lang').onclick=()=>{en=!en;localStorage.lang=en?'en':'pt';render();health()}
+$('#lang').onclick=()=>{en=!en;localStorage.lang=en?'en':'pt';render();loadActions();health()}
 $('#sync').onclick=async()=>{
   $('#sync').disabled=true;chatLabels()
   $('#notice').textContent=t('Indexando oito repositórios…','Indexing eight repositories…')
@@ -608,6 +650,7 @@ $('#sync').onclick=async()=>{
     stats=await res.json()
     synced=stats.some(r=>r.at)?new Date(Math.max(...stats.map(r=>r.at||0))).toLocaleString():'—'
     render()
+    return true
   }catch{$('#notice').textContent=t('Falha de conexão','Connection failed')}
   finally{$('#sync').disabled=false;chatLabels()}
 }
@@ -646,4 +689,5 @@ if(await save('import',{legacy}) && localStorage.missions && Object.keys(legacy)
 health()
 setInterval(()=>{if(!document.hidden)health()},30000)
 chat('history')
+loadActions()
 </script></html>

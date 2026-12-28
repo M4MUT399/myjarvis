@@ -223,6 +223,8 @@ export function dashboard({t,headers,projects}){
     stage.innerHTML=icon('pr')+'<span>'+t('Homologação','Staging')+'</span>'+icon('arrow')
     $('#sync').innerHTML=icon('sync')+'<span>'+t('Atualizar GitHub','Refresh GitHub')+'</span>'
     label($('#sync'),t('Atualizar GitHub','Refresh GitHub'))
+    $('#desktopOpen').innerHTML=icon('cpu')+'<span>'+t('Controlar Mac','Control Mac')+'</span>'
+    label($('#desktopOpen'),t('Abrir o Opensky para controlar o Mac','Open Opensky to control this Mac'))
     $('#brief').innerHTML=icon('download')+t('Baixar resumo','Download brief')
     $('#projectName').textContent=current
     $('#actTitle').innerHTML=icon('chart')+t('Atividade dos agentes','Agent activity')

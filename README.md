@@ -1,6 +1,28 @@
-# MyJarvis · 1.5.0
+# MyJarvis · 1.6.0
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
+
+## Ações por voz · 1.6
+
+A conversa agora pode registrar e enviar, sempre depois da sua confirmação. O Jarvis diz o que entendeu, mostra o texto na tela e abre o microfone uma vez para a resposta.
+
+| Você diz | O que acontece |
+|---|---|
+| “Precisamos testar o pagamento antes do lançamento.” | Propõe criar a missão |
+| “Decidimos lançar primeiro só no iPhone.” | Propõe registrar a decisão |
+| “Já terminei o teste do login.” | Propõe concluir a missão correspondente |
+| “Peça ao Codex para revisar o PR 27.” | Mostra o texto completo e propõe o envio |
+| “O Codex já terminou?” e “O que o Codex respondeu?” | Informa o andamento ou resume a resposta |
+| “Atualize o GitHub.” | Atualiza os repositórios, sem confirmação |
+
+- Responda **“sim, pode”** ou **“não, cancela”**. O Whisper erra muito o “sim” e o “não” sozinhos. Os botões **Confirmar** e **Não fazer** valem o mesmo.
+- Para corrigir, diga “não, troque por…” ou edite o texto na tela e clique em **Confirmar**. O texto de um envio a agente não é editável.
+- A confirmação vale uma vez, por 60 segundos, para aquela proposta. Mudar de assunto ou de projeto e fechar a janela cancelam.
+- Criar, registrar e concluir também aceitam grafias erradas comuns de “sim”, como “Sing”. O envio a agentes exige um “sim” bem entendido.
+- **O envio ao Codex vai para a OpenAI e o envio ao Claude Code vai para a Anthropic.** Segue o texto mostrado na tela, com trechos do GitHub do projeto. Missões e decisões só vão junto se você pedir. Os agentes não recebem ferramentas e não alteram código.
+- Quando o agente termina, o painel avisa. O aviso só é falado se a janela de voz estiver aberta e parada.
+- O que foi feito por voz fica em **Ações feitas por voz**, na área de missões do projeto.
+- Apagar, publicar, pagar, juntar PRs e mandar mensagens a outras pessoas são recusados.
 
 ## Correção da conversa por voz · 1.5
 
@@ -28,6 +50,13 @@ O instalador usa Python 3.12 do Homebrew em um ambiente isolado e verifica os mo
 
 - Para entender a fala, Whisper Small se instalado (desde a 1.5) ou [Whisper Base multilíngue](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md) via [pywhispercpp](https://github.com/absadiki/pywhispercpp). As falas curtas usam janelas de áudio menores. Nomes próprios podem sair errados. Confira a transcrição.
 - Para responder em português, [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) com três vozes pt-BR. Whisper e Kokoro usam um processo local iniciado sob demanda e liberado depois de dez minutos sem uso.
+- **Rápida masculina** (voz padrão quando instalada) e **Rápida feminina**, da [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), rodam no processador, sem disputar a placa gráfica com o Qwen. Uma frase fica pronta em cerca de 0,4 s e o processo usa cerca de 0,45 GB. O instalador ainda não baixa os arquivos; eles ficam em `~/.myjarvis/voice-lab`. Se falhar, a voz Kokoro assume.
+- Diga **fale mais rápido** ou **fale mais devagar** para mudar o ritmo. A escolha fica guardada neste navegador. A Chatterbox não muda de ritmo.
+- Diga **resumo dos meus projetos** para ouvir os PRs abertos e as missões pendentes de todos eles.
+- Se o Qwen começar a resposta prometendo ou afirmando uma ação, ela é trocada por um aviso de que nada mudou. Ações reais sempre passam por proposta e confirmação.
+- **Natural masculina** e **Natural feminina**, da [Chatterbox em português do Brasil](https://huggingface.co/theoracleguy/Chatterbox-Multilingual-pt-br-MLX) (MIT), compactada para 8 bits. Aparecem no menu de vozes quando os arquivos existem em `~/.myjarvis/voice-lab`; o instalador ainda não os baixa. Imitam vozes sintéticas, não uma pessoa. No Mac mini M4 de 16 GB o primeiro som sai em cerca de 2 a 3,5 s em conversas curtas e 6 s em respostas longas, porque a voz e o Qwen dividem a placa gráfica. Usa entre 1 e 2,2 GB e sai da memória após três minutos parada. Se falhar, a voz Kokoro assume.
+- Por voz, quais e quantos PRs estão abertos, o mais antigo e o mais recente saem direto do inventário salvo, sem o Qwen e sem omissões. Vale para perguntas simples em português sobre o projeto aberto. Se a leitura do GitHub estiver incompleta, a pergunta segue para o Qwen; se tiver mais de um dia, a resposta diz a data.
+- Enquanto você fala, o Qwen já lê a parte fixa dos dados do projeto. Uma pergunta geral cancela essa leitura para não esperar por ela.
 - Para perguntas por voz, o [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md) envia a resposta por partes. A leitura começa assim que uma frase fica pronta. Desde a 1.5 a voz usa o Qwen3 8B, com até três turnos recentes válidos e, só em perguntas de projeto, notas abreviadas e uma amostra menor do GitHub por palavras-chave. Use o chat escrito para análises técnicas, pesquisa semântica opcional e mais contexto. O 1.7B atende à voz se o 8B não estiver instalado.
 - Se só a versão anterior estiver instalada, o painel ainda reconhece o Whisper Small via CLI e oferece vozes locais do sistema. Execute o instalador acima para ativar o modo novo.
 
@@ -41,12 +70,35 @@ O instalador usa Python 3.12 do Homebrew em um ambiente isolado e verifica os mo
 ### Exemplos
 
 - “Jarvis, abra o Revline.” Seleciona o projeto se não houver um rascunho de chat, missão ou revisão que seria apagado.
+- “Jarvis, abra o Opensky.” Encerra a conversa e abre a janela do Opensky. O botão **Controlar Mac** faz o mesmo.
 - “Jarvis, quais são minhas pendências?” Informa o total e lê até três pendências do projeto aberto.
-- “Jarvis, crie uma missão: testar o login.” Edite a proposta e clique em **Salvar missão** para registrar uma tarefa local. Nenhuma tarefa é enviada a agentes.
+- “Jarvis, crie uma missão: testar o login.” Propõe a missão e registra depois do seu “sim, pode” ou do botão **Confirmar**.
 - “Abra a central de homologação.” Abre a seção no painel sem rodar testes.
 - “Quais são as três prioridades para hoje?” Envia a pergunta ao mesmo chat local do projeto. A resposta usa as notas e as amostras do GitHub disponíveis. Verifique informações importantes.
 
-O áudio circula apenas no Mac, via loopback e memória. O MyJarvis não grava arquivos de áudio. Perguntas ao Qwen e respostas ficam no histórico SQLite e nos backups locais. Comandos de navegação não entram no chat. A fala não executa comandos de Terminal, alterações de banco, publicação ou envio automático de mensagens. Não há escuta permanente por palavra de ativação.
+O áudio circula apenas no Mac, via loopback e memória. O MyJarvis não grava arquivos de áudio. Perguntas ao Qwen e respostas ficam no histórico SQLite e nos backups locais. Comandos de navegação não entram no chat. A fala não executa comandos de Terminal, alterações em bancos dos projetos, publicação ou envio de mensagens a outras pessoas. O envio a agentes externos só ocorre depois da confirmação. Não há escuta permanente por palavra de ativação.
+
+## Controlar o Mac com o Opensky
+
+O [Opensky](https://github.com/saadkamal/opensky) é uma alternativa de código aberto (MIT) ao Skydive da OpenAI, instalada à parte em `/Applications/Opensky.app`. O MyJarvis comanda o motor desse app, sem abrir a janela dele.
+
+| Diga | O que acontece | Confirmação |
+|---|---|---|
+| “Abra a Calculadora.” “Abra a pasta Downloads.” “Abra o site github.com.” | Abre na hora, sem permissão extra | Não |
+| “Desça a página no Safari.” “Suba a página.” | Rola a janela | Não |
+| “O que está na tela do Numbers?” | O modelo local olha só essa janela e responde | Não |
+| “Digite comprar pneus no Notas.” | Escreve no campo ativo do app, sem apertar Enter | “Sim, pode” ou **Confirmar** |
+| “Clique em Exportar no Numbers.” | Procura o botão pelo nome e, se não achar, pela imagem | “Sim, pode” ou **Confirmar** |
+
+Sem o nome do app, vale o último aberto ou usado pelo Jarvis nos últimos dez minutos.
+
+**Permissões.** Rolar, digitar, clicar e olhar a tela exigem o Opensky ligado em **Ajustes → Privacidade e Segurança → Acessibilidade**. Olhar a tela e achar botões pela imagem também exigem **Gravação de Tela**. O MyJarvis passa a usar essas permissões, então um defeito nele poderia clicar ou digitar no Mac. Para cortar o acesso, desligue o Opensky nessas duas listas.
+
+**Limites.** Cada pedido faz um único clique. A IA não escolhe textos nem teclas. Botões com nomes ligados a pagar, comprar, enviar, publicar, excluir, aceitar ou autorizar são recusados, mas a lista não reconhece todo botão perigoso, por isso confira antes de confirmar. Terminal, Ajustes do Sistema, senhas e apps de agentes não recebem cliques nem texto. Se a janela mudar ou você mexer no mouse, a ação para.
+
+**Privacidade.** O modelo de tela (1,9 GB, baixado na configuração do Opensky) roda no Mac. Imagens não são guardadas, e o histórico não registra o texto digitado. Quando outro app cobre o painel, o microfone abre só para ouvir a sua confirmação.
+
+O motor depende de partes internas do Opensky 0.9.19, e uma atualização pode interromper a ligação. Para controlar as versões, desligue a atualização automática em **Settings → More → Updates**.
 
 ## Painel no Mac Mini
 
@@ -104,7 +156,7 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.5.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.6.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
 ## Central de Homologação · 1.1
 

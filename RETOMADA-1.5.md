@@ -33,4 +33,4 @@ Defeito separado: PCM zerado faz o Whisper Base gerar "Eu não sei" em loop. Nã
 
 ## Pendências
 
-- Edson testar com o microfone real.
+- Nenhuma da 1.5. Edson testou a voz com o microfone real em 28/12/2026 e aprovou. A continuação está em `RETOMADA-1.6.md`.
