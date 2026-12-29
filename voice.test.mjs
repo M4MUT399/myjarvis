@@ -1,9 +1,10 @@
 import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
 import {EventEmitter} from 'node:events'
-import {intent,detector,plain,segments,localVoices} from './voice-utils.js'
-import {maxSamples,wave,voiceEndpoint} from './voice.mjs'
+import {intent,detector,plain,segments,localVoices,repair,hints,hint,leaked} from './voice-utils.js'
+import {maxSamples,wave,voiceEndpoint,spoken} from './voice.mjs'
 
 test('Voice commands match bounded phrases and keep actions out of free chat',()=>{
   assert.equal(intent('Olá, Jarvis!').type,'hello')
@@ -30,12 +31,12 @@ test('Capture waits through short pauses, times out in silence and caps continuo
   const quiet=new Int16Array(1600),sound=new Int16Array(1600).fill(2500)
   const vad=detector()
   for(let i=0;i<10;i++)vad(sound)
-  for(let i=0;i<6;i++)assert.equal(vad(quiet).done,false)
+  for(let i=0;i<5;i++)assert.equal(vad(quiet).done,false)
   assert.deepEqual(vad(quiet),{speech:true,done:true,level:0})
-  // A lone wake word (0.3 s) waits 1.3 s for the question instead of 0.68 s.
+  // A lone wake word (0.3 s) waits 1 s for the question instead of 0.55 s.
   const wake=detector()
   for(let i=0;i<3;i++)wake(sound)
-  for(let i=0;i<12;i++)assert.equal(wake(quiet).done,false)
+  for(let i=0;i<9;i++)assert.equal(wake(quiet).done,false)
   assert.equal(wake(quiet).done,true)
   const silent=detector(),continuous=detector()
   for(let i=0;i<119;i++)silent(quiet)
@@ -223,8 +224,8 @@ test('Review 1.5: a long opening is spoken from a clause boundary, commands acce
   assert.deepEqual(feed('120 e 117.',true),['120 e 117.'])
   assert.deepEqual(sentences()('Claro, Edson, '),[])
   assert.equal(intent('Jarvis abre o projeto Goxl.').project,'Goxl')
-  for(const s of ['Jarvis, abra o Opensky.','Abrir Skydive','Abra o controle do Mac, por favor.','Jarvis, abre o Open Sky'])assert.equal(intent(s).type,'desktop',s)
-  for(const s of ['O que é o Skydive?','Jarvis, abra o Opensky e apague meus arquivos'])assert.equal(intent(s).type,'ask',s)
+  for(const s of ['Jarvis, abra o Controle do Jarvis.','Abra o controle do Mac, por favor.'])assert.equal(intent(s).type,'desktop',s)
+  for(const s of ['O que é o controle do Mac?','Jarvis, abra o controle do Mac e apague meus arquivos'])assert.equal(intent(s).type,'ask',s)
   assert.equal(intent('Jarvis, Abra o Projeto Goço.').project,'Goxl')
 })
 
@@ -264,17 +265,85 @@ test('ritmo da fala, sair do projeto e perguntas sobre o que está em execução
   for(const q of ['Eu quero que você saia do projeto Revline.','Vamos sair do projeto Reveline e olhar o My Jarvis','Sai do projeto','Feche este projeto'])assert.equal(intent(q).type,'leave',q)
   assert.equal(intent('Quando sai o projeto?').type,'ask')
   assert.match(working('E agora já vai funcionar, você já tá fazendo o que eu pedir?',()=>0).answer,/não estou executando nada/)
-  assert.match(working('Você está fazendo a análise?',()=>1).answer,/uma análise/)
+  assert.match(working('Você está fazendo a análise?',()=>1).answer,/uma tarefa/)
   assert.equal(working('O que você acha?',()=>0),null)
   const all=[{name:'Revline',repos:['a'],rows:[{prs:13}],tasks:1},{name:'Goxl',repos:['b'],rows:[],tasks:0}]
   assert.equal(overview('Quero fazer um apanhado geral para saber quais são os meus projetos que estão em aberto.',all).answer,'Você tem 2 projetos aqui. Revline: 13 PRs abertos e 1 missão pendente. Goxl: sem leitura completa do GitHub.')
   assert.equal(overview('Quais PRs estão abertos no projeto?',all),null)
 })
 test('o modelo não promete nem afirma ações que não faz',async()=>{
-  for(const a of ['Entendo, vou ajustar a velocidade da minha voz para ser mais rápida.','Entendo, Edson. Vou sair do projeto Revline.','Sim, Edson, estou fazendo o que você pediu.','Já mudei a configuração.','Pode deixar!','Troquei o painel para verde.','Pronto, Edson. Criei a missão.','Feito.'])assert.ok(pledges(a),a)
-  for(const a of ['Não vou mudar nada sem a sua confirmação.','Estou bem, e você?','Brasília é a capital do Brasil.','Você já abriu 13 PRs.','Estou aqui para ajudar.','Abril tem 30 dias.','Criar isso leva tempo.'])assert.ok(!pledges(a),a)
+  for(const a of ['Entendo, vou ajustar a velocidade da minha voz para ser mais rápida.','Entendo, Edson. Vou sair do projeto Revline.','Sim, Edson, estou fazendo o que você pediu.','Já mudei a configuração.','Pode deixar!','Troquei o painel para verde.','Pronto, Edson. Criei a missão.','Feito.','Vou dar uma adeus no Safari. Até logo!','Vou descer o safário.','Vou rolar a página.','Estou dentro do site 2MT. Como posso ajudar?','Entendo. Vou navegar dentro do site da 2MT.'])assert.ok(pledges(a),a)
+  for(const a of ['Não vou mudar nada sem a sua confirmação.','Estou bem, e você?','Brasília é a capital do Brasil.','Você já abriu 13 PRs.','Estou aqui para ajudar.','Abril tem 30 dias.','Criar isso leva tempo.','Vou dar uma sugestão: teste antes.','Vou descrever o plano.'])assert.ok(!pledges(a),a)
   const body=JSON.stringify({message:{content:'Entendo, vou ajustar isso.'},done:true})+'\n'
   let said=''
   await assert.rejects(spokenReply([],false,new AbortController().signal,x=>{said+=x},async()=>new Response(body)),/pledge/)
   assert.equal(said,'')
+})
+
+test('marcas de som do Whisper não entram no pedido',()=>{
+  assert.equal(spoken(' Role o Safari para baixo. [Música]\n'),'Role o Safari para baixo.')
+  assert.equal(spoken('[Música]'),'')
+  assert.equal(spoken('Digite preço (com desconto)'),'Digite preço (com desconto)')
+})
+
+test('Known mishearings of the screen and task requests are repaired, and nothing else changes',()=>{
+  for(const s of ['Oquista na tela.','Está na tela.','Uki-Stanatela','Ukiista Nathela','Que está na tela?'])assert.equal(repair(s),'O que está na tela?')
+  for(const s of ['Uma missão para dar acesso à internet ao Jarvis.','Crio uma missão para dar acesso à internet ao Jarvis.','E uma missão para dar acesso à internet ao Jarvis.','Cri uma missão para dar acesso à internet ao Jarvis.'])
+    assert.equal(intent(repair(s)).text,'para dar acesso à internet ao Jarvis.')
+  assert.equal(repair('Jarvis, cri uma tarefa: revisar o contrato.'),'Jarvis, Crie uma tarefa: revisar o contrato.')
+  for(const s of ['É uma missão para o Codex?','E uma missão para amanhã?','E uma missão difícil.','Está na tela do Safari o contrato.','Isso está na tela.','O que está na tela do Safari?','Não crie uma missão para isso.'])assert.equal(repair(s),s)
+})
+test('Portuguese speech gets a Portuguese hint, and the service repairs only Portuguese',async()=>{
+  assert.match(hints.pt,/Crie uma missão/)
+  assert.doesNotMatch(hints.en,/missão/)
+  const api=voiceEndpoint(()=>({}),async()=>'Oquista na tela.')
+  assert.equal((await request(api)).body.text,'O que está na tela?')
+  assert.equal((await request(api,{'x-jarvis-language':'en'})).body.text,'Oquista na tela.')
+})
+
+test('Both recognizers get the same hint, with the names of the open page first',async()=>{
+  assert.equal(hint(false),hints.pt)
+  assert(hint(false,['Paddock Series','Clean Line']).startsWith('Paddock Series, Clean Line. Revline'))
+  let given
+  const api=voiceEndpoint(()=>({}),async(_,pcm,en,signal,names)=>{given=names;return 'oi'},()=>['Paddock Series'])
+  await request(api)
+  assert.deepEqual(given,['Paddock Series'])
+  // The worker once kept a hint of its own, so changes here had no effect on it.
+  assert.match(readFileSync(new URL('./speech.py',import.meta.url),'utf8'),/initial_prompt=req\['hint'\]/)
+  assert.match(readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),/hint:hint\(en,names\)/)
+})
+test('A hint read aloud over noise is dropped, one real request is not',async()=>{
+  const noise='Clique em contato. Role o Safari para baixo. Abra o site 2mt.store. Clique em contato.'
+  assert(leaked(noise)&&leaked(hints.pt)&&leaked(hints.en))
+  for(const s of ['Clique em contato.','O que está na tela?','Abra o site 2mt.store.','Crie uma missão para revisar o contrato.'])assert(!leaked(s),s)
+  assert.equal((await request(voiceEndpoint(()=>({}),async()=>noise))).status,422)
+})
+test('ruído de fundo não vira pergunta',()=>{
+  assert(looping('2. 2. 2. 1. 2. 1. 2. 1.'))
+  for(const s of ['2 2 1','11 9 8765 4321','Um, dois, três, quatro','1 2 3 4 5 6 7 8'])assert(!looping(s),s)
+})
+test('sons marcados saem do texto em qualquer reconhecedor',async()=>{
+  assert.equal(spoken('Abra uma nova aba no Google Chrome. [MÚSICA DE FUNDO]'),'Abra uma nova aba no Google Chrome.')
+  const {readFileSync}=await import('node:fs')
+  assert.match(readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),/const value=spoken\(/)
+})
+test('what Whisper really hears for "parar conversa" and "Revline" is still a command',()=>{
+  for(const said of ['Parar conversa.','Pare a conversa.','Para a conversa.','Para conversa.','Parar conversas.'])assert.equal(intent(said).type,'stop',said)
+  // "Para" also means "for": alone or before anything else it is not a command.
+  for(const said of ['Para a conversa de amanhã, o que eu levo?','Para o Goxl, o que falta?','Para.'])assert.notEqual(intent(said).type,'stop',said)
+  assert.deepEqual(intent('Abra o projeto Revlines.'),{type:'project',project:'Revline'})
+})
+test('the Whisper hint has a follow-up question, and noise that repeats it is dropped',()=>{
+  // Without it, "E da França?" was heard as "Ida França" in two of three voices.
+  assert.match(hint(false),/ E da outra\?$/)
+  assert.equal(leaked('E da outra?'),false)
+  assert.equal(leaked('Clique em contato. Role o Safari para baixo. E da outra?'),true)
+})
+test('Whisper gets room after the speech and the microphone waits for a lone "Jarvis"',()=>{
+  const read=name=>readFileSync(new URL(name,import.meta.url),'utf8')
+  // Measured with real models: 512 steps looped on 9 s sentences, 768 did not.
+  assert.match(read('./speech.py'),/max\(768, len\(samples\) \* 3 \/\/ 640\)/)
+  const talk=read('./talk.js')
+  assert.match(talk,/shut\(kept\);kept=null\n    release\(\)/)
+  assert.match(talk,/if\(intent\(data\.text\)\.type!=='wake'\)\{shut\(kept\);kept=null\}/)
 })

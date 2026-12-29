@@ -185,7 +185,7 @@ openOldLink()
 <header id="mast">
 <div id="brand">My<span>Jarvis</span></div><small id="local"></small>
 <div id="clock" class="push"></div>
-<button id="voiceOpen"></button><button id="desktopOpen"></button><button id="lang"></button><button id="sync"></button>
+<button id="voiceOpen"></button><button id="centralOpen"></button><button id="desktopOpen"></button><button id="lang"></button><button id="sync"></button>
 </header>
 <div id="overview">
 <h1 class="sr" id="headline"></h1>
@@ -267,9 +267,9 @@ openOldLink()
 <article><h2>GitHub</h2><div id="repos"></div><small id="hint"></small></article>
 </section>
 <article id="assistant" style="margin-top:18px">
-<div class="row"><strong>Jarvis</strong><small>Qwen3 8B · Ollama</small><button class="push" id="readLast" disabled></button><button id="clear"></button></div>
+<div class="row"><strong>Jarvis</strong><small>Claude · Qwen3 8B</small><button class="push" id="readLast" disabled></button><button id="clear"></button></div>
 <p id="scope"></p><button id="analyze" style="margin-bottom:16px"></button> <label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:16px"><input type="checkbox" id="semantic"><small id="semanticLabel"></small></label><div id="thread" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></div>
-<form class="row" id="chat"><input type="text" id="question" required maxlength="1500"><button id="talkHere" type="button"></button><button class="primary" id="ask"></button></form>
+<form class="row" id="chat"><button id="attach" type="button">＋</button><input type="file" id="attachFile" hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.rtf,.odt,.txt,.md,.csv,.json"><input type="text" id="question" required maxlength="1500"><button id="talkHere" type="button"></button><button class="primary" id="ask"></button></form>
 <p role="status" id="feedback"></p></article>
 <small id="health"></small><p id="privacy"></p>
 </div></main>
@@ -283,7 +283,7 @@ openOldLink()
 <div class="row"><button id="taskCancel"></button><button class="primary push" id="taskSave"></button></div>
 </dialog>
 <dialog id="voiceBox" aria-labelledby="voiceTitle">
-<div class="row"><strong id="voiceTitle"></strong><button class="push" id="voiceClose" autofocus>×</button></div>
+<div class="row"><strong id="voiceTitle"></strong><button class="push" id="voiceCompact">–</button><button id="voiceClose" autofocus>×</button></div>
 <div id="voiceOrb"></div>
 <div id="voiceState" role="status"></div>
 <div id="voiceLevel" aria-hidden="true"></div>
@@ -295,10 +295,17 @@ openOldLink()
 <div class="row" id="speechChoice"><select id="voiceChoice"></select><button id="voiceTest"></button></div>
 <small id="speechHelp"></small>
 </dialog>
+<dialog id="central" aria-labelledby="centralTitle">
+<div class="row"><strong id="centralTitle"></strong><button id="centralStop" class="push"></button><button id="centralClose">×</button></div>
+<div id="centralTabs"></div><p id="centralNote" role="status"></p><div id="centralBody"></div>
+</dialog>
+<button id="float"></button>
+<div id="toast" role="status" hidden></div>
 <div id="paper"></div>
 <script type="module">
 import {lines} from './voice-utils.js'
 import {talk} from './talk.js'
+import {central} from './central.js'
 import {dashboard} from './dashboard.js'
 import {reader} from './reader.js'
 import {mount} from './panel.js'
@@ -364,7 +371,7 @@ function facts(){
   const rows=activeRows()
   const host=$('#facts')
   host.replaceChildren()
-  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  1.6.0'
+  $('#evidenceTitle').textContent=current+t(' · Evidências',' · Evidence')+'  /  2.0.1'
   $('#updated').textContent=rows.length?t('Consulta mais antiga · ','Oldest snapshot · ')+new Date(Math.min(...rows.map(r=>r.at))).toLocaleString():''
   $('#browse').hidden=!rows.length
   $('#searchTitle').textContent=t('Explorar arquivos indexados','Browse indexed files')
@@ -409,6 +416,28 @@ async function health(){
     $('#health').textContent=[t('Carga média (1 min) ','Load (1 min) ')+res.load.toFixed(2),t('RAM livre ','Free RAM ')+gb(res.free)+' / '+gb(res.ram),t('Disco livre ','Free disk ')+gb(res.disk),res.models?'Ollama · '+(res.models.join(', ')||'—'):t('Ollama indisponível','Ollama offline')].join('  ·  ')
   }catch{dash.health(null);$('#health').textContent=t('Servidor indisponível','Server unavailable')}
 }
+// One document at a time. It stays attached until he removes it, so follow-up
+// questions, typed or spoken, are about the same file.
+let attached=null
+const attachLabels=()=>{
+  $('#attach').textContent=attached?'✓ '+attached.name.slice(0,18)+' ×':'＋'
+  $('#attach').title=$('#attach').ariaLabel=attached?t('Tirar o documento','Remove the document'):t('Anexar documento ou imagem','Attach a document or image')
+}
+async function attachFile(file){
+  if(!file)return
+  $('#feedback').textContent=t('Copiando o documento…','Copying the document…')
+  try{
+    const res=await fetch('/attach',{method:'POST',headers:{'X-Jarvis':'1','Content-Type':'application/octet-stream','X-Name':encodeURIComponent(file.name)},body:file}),out=await res.json()
+    if(!res.ok)throw Error(out.error)
+    attached={name:file.name,file:out.file}
+    $('#feedback').textContent=t('Documento anexado. Pergunte sobre ele por texto ou voz.','Attached. Ask about it by text or voice.')
+  }catch(e){$('#feedback').textContent=t('Não anexei: ','Not attached: ')+(e.message&&e.message!=='failed'?e.message:t('tente de novo.','try again.'))}
+  attachLabels()
+}
+$('#attach').onclick=()=>attached?(attached=null,attachLabels()):$('#attachFile').click()
+$('#attachFile').onchange=e=>{attachFile(e.target.files[0]);e.target.value=''}
+addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()})
+addEventListener('drop',e=>{if(e.dataTransfer?.files.length){e.preventDefault();attachFile(e.dataTransfer.files[0])}})
 let pending=false, request=0, lastReply=''
 function actionLog(rows){
   const names={task:t('Missão criada','Task created'),decision:t('Decisão registrada','Decision recorded'),complete:t('Missão concluída','Task done'),agent:t('Enviado a agente','Sent to agent'),mac:t('No Mac','On this Mac')}
@@ -431,12 +460,43 @@ async function openDesktop(){
     if(res.ok)return
     throw Error((await res.json()).error)
   }catch(e){
-    $('#feedback').textContent=e.message==='missing'?t('Opensky não está em Aplicativos.','Opensky is not in Applications.'):t('Não consegui abrir o Opensky.','Could not open Opensky.')
+    $('#feedback').textContent=e.message==='missing'?t('Falta instalar o Controle do Jarvis neste Mac.','Controle do Jarvis is not installed on this Mac.'):t('Não consegui abrir o Controle do Jarvis.','Could not open Controle do Jarvis.')
     $('#feedback').scrollIntoView({block:'center'})
   }
 }
 $('#desktopOpen').onclick=openDesktop
-const voice=talk({desktop:openDesktop,t,headers,state:()=>({current,en,data,loaded,pending,lastReply}),
+// Orders that come from a tool: they only move this page.
+function uiEvent(event){
+  if(event.project)voice.switch(event.project)
+  if(event.notes)save('list')
+  if(event.reload)fetch('/projects').then(r=>r.json()).then(async next=>{
+    for(const name of Object.keys(projects))if(!next[name])delete projects[name]
+    for(const [name,repos] of Object.entries(next)){projects[name]=repos;data[name]??=[]}
+    if(!projects[current])return location.reload()
+    await save('list')
+  }).catch(()=>{})
+  if(event.show){
+    const target={missions:'tasks',agents:'center',github:'evidence',audit:'auditPanel'}[event.show]
+    target?$('#'+target).scrollIntoView({block:'start'}):control.show(event.show)
+  }
+  if(event.voice)voice.adjust(event.voice)
+}
+// What Edson has in front of him. The text of the section goes along only when
+// the sentence points at it.
+function screenContext(question){
+  const parts=['Painel MyJarvis, projeto '+current+'.'],middle=innerHeight/2
+  const section=$('#central').open?$('#central'):[...document.querySelectorAll('main article')].find(a=>{const b=a.getBoundingClientRect();return b.height&&b.top<=middle&&b.bottom>=middle})
+  if(section)parts.push('Seção à vista: '+(section.querySelector('strong,h2')?.textContent||section.id)+'.')
+  if(attached)parts.push('Documento que ele anexou ("este documento"): '+attached.file)
+  const notice=[$('#notice'),$('#agentError'),$('#memoryError'),$('#auditNotice')].map(x=>x?.textContent.trim()).filter(Boolean).join(' ')
+  if(notice)parts.push('Avisos na tela: '+notice.slice(0,400))
+  if(/\b(?:iss[oae]|ist[oae]|ess[ea]|est[ea]|aqui|p[aá]gina|tela|gr[aá]fico|bot[aã]o|erro|this|here|page|screen)(?![\p{L}])/iu.test(question)){
+    const selected=String(getSelection()).trim()
+    parts.push('Conteúdo visível: '+(selected||section?.innerText||$('#overview').innerText).slice(0,2000))
+  }
+  return parts.join('\n')
+}
+const voice=talk({ui:uiEvent,emergency:()=>control.stop(),desktop:openDesktop,t,headers,state:()=>({current,en,data,loaded,pending,lastReply}),
   ask:(phrase,voice)=>chat('ask',false,phrase,voice),
   action:async body=>{
     const res=await fetch('/actions',{method:'POST',headers,body:JSON.stringify(body)})
@@ -462,6 +522,46 @@ const voice=talk({desktop:openDesktop,t,headers,state:()=>({current,en,data,load
     return current===name
   }
 })
+voice.switch=name=>{
+  const tab=document.querySelectorAll('#projectTabs button')[Object.keys(projects).indexOf(name)]
+  // The answer in progress must end first, since the switch reloads the chat.
+  const go=()=>pending?setTimeout(go,200):current!==name&&tab?.click()
+  go()
+}
+const control=central({t,headers,voice,node,onHalt:on=>{document.body.classList.toggle('halted',on)}})
+$('#centralOpen').onclick=()=>$('#central').open?$('#central').close():control.show()
+$('#float').onclick=()=>$('#voiceOpen').click()
+let toastEnd
+function toast(text){
+  $('#toast').textContent=text;$('#toast').hidden=false
+  clearTimeout(toastEnd);toastEnd=setTimeout(()=>{$('#toast').hidden=true},9000)
+}
+const events=new EventSource('/events')
+events.onmessage=e=>{
+  const event=JSON.parse(e.data)
+  if(event.notice){toast(event.notice);voice.notice(event.notice)}
+  if(event.halted)document.body.classList.add('halted')
+  control.refresh()
+}
+events.onopen=()=>document.body.classList.remove('offline')
+events.onerror=()=>document.body.classList.add('offline')
+function askBelow(offer){
+  const host=node('div','',$('#thread')),line=node('div','',host)
+  node('b',offer.text,line)
+  const row=node('div','',host);row.className='row'
+  const end=async action=>{
+    row.remove()
+    try{
+      const res=await fetch('/actions',{method:'POST',headers,body:JSON.stringify({action,project:offer.project,token:offer.token,en})}),out=await res.json()
+      node('p',out.say||(out.type==='cancelled'?t('Cancelado. Nada foi feito.','Cancelled. Nothing was done.'):''),host)
+      for(const event of out.ui||[])uiEvent(event)
+      if(out.log)actionLog(out.log)
+    }catch{node('p',t('Sem resposta. Confira o registro na Central.','No reply. Check the activity log.'),host)}
+  }
+  const yes=node('button',t('Confirmar','Confirm'),row);yes.className='primary';yes.onclick=()=>end('confirm')
+  node('button',t('Não fazer','Do not do it'),row).onclick=()=>end('cancel')
+  $('#thread').scrollTop=$('#thread').scrollHeight
+}
 function chatLabels(){
   $('#scope').textContent=current+t(' · Histórico local no Mac. Usa missões e decisões recentes.',' · Local history on this Mac. Uses recent missions and decisions.')
   $('#question').placeholder=t('Pergunte ao Jarvis sobre ','Ask Jarvis about ')+current
@@ -486,21 +586,27 @@ async function chat(action,analysis=false,spokenText=null,voice=null){
   }
   pending=action!=='history'
   chatLabels()
-  $('#feedback').textContent=action==='ask'?t('Gerando resposta no Mac…','Generating on Mac…'):''
+  $('#feedback').textContent=action==='ask'?t('Pensando…','Thinking…'):''
   const start=Date.now()
   const timer=action==='ask'?setInterval(()=>{
-    if(id===request)$('#feedback').textContent=t('Gerando no Mac · ','Generating on Mac · ')+Math.floor((Date.now()-start)/1000)+' s'
+    if(id===request)$('#feedback').textContent=t('Pensando · ','Thinking · ')+Math.floor((Date.now()-start)/1000)+' s'
   },1000):null
   try{
     const res=await fetch('/chat',{method:'POST',signal:voice?.signal,headers:{'X-Jarvis':'1','Content-Type':'application/json'},
-      body:JSON.stringify({action,project:current,question,analysis,spoken:spokenText!==null,semantic:$("#semantic").checked,en})})
+      body:JSON.stringify({action,project:current,question,analysis,spoken:spokenText!==null,screen:action==='ask'&&!analysis?screenContext(question):undefined,semantic:$("#semantic").checked,en})})
     if(!res.ok){const info=await res.json().catch(()=>({}));throw Error(info.error==='echo'?'echo':res.status)}
-    let rows
-    if(voice){
+    let rows,offer
+    if(voice||res.headers.get('content-type')?.includes('ndjson')){
       for await(const event of lines(res.body)){
         if(event.error)throw Error(event.error==='echo'?'echo':'502')
+        if(event.proposal){offer=event.proposal;voice?.proposal?.(offer)}
+        if(event.rows)rows=event.rows
+        if(!voice){if(event.ui)uiEvent(event.ui);continue}
+        if(event.searching)voice.searching?.()
+        if(event.tool)voice.tool?.(event.tool)
+        if(event.ui)voice.ui?.(event.ui)
         if(event.delta)voice.delta(event.delta)
-        if(event.rows){rows=event.rows;voice.meta?.({model:event.model,ms:event.ms})}
+        if(event.rows)voice.meta?.({model:event.model,ms:event.ms})
       }
       if(!rows)throw Error('502')
     }else rows=await res.json()
@@ -518,13 +624,14 @@ async function chat(action,analysis=false,spokenText=null,voice=null){
       }
     }
     thread.scrollTop=thread.scrollHeight
+    if(offer&&!voice)askBelow(offer)
     lastReply=rows.at(-1)?.answer||''
     if(spokenText===null)$('#question').value=''
     $('#feedback').textContent=''
     return lastReply
   }catch(e){
     if(voice?.signal.aborted){if(id===request)$('#feedback').textContent='';return}
-    if(id===request)$('#feedback').textContent=e.message==='429'?t('Qwen está ocupado. Aguarde e tente novamente.','Qwen is busy. Try again shortly.'):
+    if(id===request)$('#feedback').textContent=e.message==='429'?t('Jarvis está ocupado. Aguarde e tente novamente.','Jarvis is busy. Try again shortly.'):
       e.message==='422'?t('Sugestões sem referências válidas. Confira as fontes e tente novamente.','Invalid references. Check sources and retry.'):
       e.message==='424'?'ollama pull qwen3:8b':
       e.message==='502'?t('Sem resposta. Verifique o Ollama com ollama list.','No reply. Check Ollama with ollama list.'):
@@ -549,6 +656,10 @@ function render(){
   document.documentElement.lang=en?'en':'pt-BR'
   $('#lang').textContent=en?'PT':'EN'
   voice.labels()
+  attachLabels()
+  $('#centralOpen').innerHTML='<span></span>';$('#centralOpen').firstChild.textContent=t('Central','Center')
+  $('#centralOpen').title=$('#centralOpen').ariaLabel=t('Tarefas, memória, permissões e voz','Tasks, memory, permissions and voice')
+  $('#float').textContent='J';$('#float').title=$('#float').ariaLabel=t('Falar com Jarvis','Talk to Jarvis')
   $('#headline').textContent=t('Visão geral','Overview')
   dash.render(current,data,stats,loaded,name=>{
     if(current===name)return

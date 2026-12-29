@@ -41,7 +41,7 @@ async function ready(current=false){
     const r=await request('/homologacao')
     const html=await r.text()
     return r.headers.get('content-type')?.includes('text/html')&&html.includes('id="stagePilotPage"')&&
-      (!current||html.includes('Revline · 1.6.0'))
+      (!current||html.includes('Revline · 2.0.1'))
   }catch{return false}
 }
 export async function idle(query=request){

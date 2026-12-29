@@ -1,6 +1,56 @@
-# MyJarvis · 1.6.0
+# MyJarvis · 2.0.1
 
 Painel pessoal para Revline, Goxl, My Harborly e 2MT em português e inglês. Node 24, SQLite integrado, GitHub CLI e Ollama. Sem instalação de pacotes npm.
+
+## Assistente com ferramentas · 2.0
+
+O Claude agora age por meio de ferramentas do próprio MyJarvis. Ele só pede. O servidor confere os argumentos, decide se precisa do seu sim, executa e registra. Tudo fica na **Central** (botão no topo do painel): tarefas, avisos, memória, permissões, integrações, voz e registro.
+
+### O que ele faz
+
+| Área | Exemplos | Pede o seu sim |
+|---|---|---|
+| Consultar | projetos, GitHub, arquivos, documentos, páginas, conversas antigas, Agenda, Gmail, Drive, Notion | Não |
+| Neste Mac | abrir sites e apps, rolar, nova aba, lembretes, arquivo novo, projeto novo, tarefa em segundo plano, cópia de segurança | Não |
+| Alterar | missões, decisões, arquivo existente, renomear ou arquivar projeto, rotinas, programar | Sim |
+| Crítico | evento na Agenda, rascunho no Gmail, apagar memória | Sempre |
+
+O Jarvis não envia mensagens, não compra, não paga, não publica, não faz deploy e não apaga arquivos. Não existe ferramenta para isso.
+
+### Autonomia
+
+- **1 · Assistido** pergunta antes de qualquer ação. **2 · Operacional**, o padrão, faz o que é reversível. **3 · Autônomo** só pergunta o que é crítico.
+- Cada ferramenta pode ser sempre permitida ou bloqueada. Só o painel muda isso, nunca o modelo.
+- Depois de ler página, arquivo, e-mail ou texto de repositório, qualquer mudança pede o seu sim, em todos os níveis. A exceção é criar um arquivo novo na pasta Jarvis. Assim, uma ordem escondida em um documento não age sozinha.
+- Depois de ler dados seus, o mesmo pedido não pesquisa na internet nem abre páginas.
+- **Parar tudo** corta o que está rodando e desliga as ferramentas até você religar.
+- **Modo privado** não grava a conversa no histórico nem na memória. O texto ainda vai para a Anthropic.
+
+### Voz
+
+- **Falar por cima** interrompe a resposta. Com alto-falante alto, use fone ou baixe a sensibilidade. Se o Jarvis ouvir a própria voz, desliga a interrupção até recarregar a página.
+- **Palavra “Jarvis”:** ligue em Central, Voz. Aceita “Jarvis”, “Ei, Jarvis”, “Olá, Jarvis”, “My Jarvis”, “Jarvis, acorde” e “Jarvis, preciso de você”. O microfone fica aberto e o indicador do navegador aparece. O que você diz sem o nome é reconhecido no Mac e descartado. O painel precisa estar aberto, e o navegador exige um clique na página depois de recarregar.
+- **Imediatos:** “que horas são”, “pare de falar”, “aumente o volume”, “fale mais devagar”, “altere sua voz”, “desative o microfone”, “mostre suas configurações”, “parada de emergência”.
+- Volume, silêncio, sensibilidade, microfone e saída de som ficam guardados no navegador.
+
+### Tarefas, lembretes e programação
+
+- As tarefas rodam uma por vez e sobrevivem a um reinício. Uma tarefa que já alterou algo nunca se repete sozinha. As outras tentam até três vezes.
+- Lembretes e rotinas dependem do Mac ligado e acordado. Os atrasados avisam quando o Mac volta.
+- O agente de programação trabalha em uma cópia (`git worktree`) em `~/.myjarvis/oficina`, em um branch `jarvis/…`. Sua pasta não é tocada, e nada é gravado em commit nem enviado. Os comandos rodam no sandbox do macOS, sem rede e sem ler sua pasta pessoal. Para remover uma cópia, use `git worktree remove` no projeto.
+- Arquivos criados ficam em `~/Jarvis`. Ao alterar um deles, a versão anterior vai para `~/Jarvis/.versoes`.
+
+### Permissão para ler pastas
+
+Na primeira leitura de Documentos, Downloads ou Mesa, o macOS mostra uma janela pedindo acesso para o Node. Responda a ela e repita o pedido. Para mudar depois, use Ajustes, Privacidade e Segurança, Arquivos e Pastas.
+
+### Integrações
+
+Agenda, Gmail, Drive e Notion usam os conectores da sua conta do Claude. O MyJarvis não guarda chave de nenhum deles. Ligue ou desligue em claude.ai, Configurações, Conectores, e confira com **Testar** na Central.
+
+### Configuração e custo
+
+Nenhuma chave é necessária. O arquivo `.env.example` mostra as opções de porta e pastas. O uso conta no seu plano do Claude, sem cobrança separada. O valor em dólares na Central é o preço que os mesmos tokens teriam na API. O limite mensal pausa só as tarefas em segundo plano.
 
 ## Ações por voz · 1.6
 
@@ -38,6 +88,12 @@ A 1.4 podia responder sempre a mesma frase. Causa medida com o Ollama real: a vo
 - O inventário de PRs traz a data de abertura e, na voz, cabem mais PRs. Atualize o GitHub uma vez no painel para preencher as datas. Antes disso, a data é informada como desconhecida.
 - Dizer só “Jarvis” mantém a escuta aberta mais uma vez, em silêncio, para a pergunta. Uma fala curta espera 1,3 s de pausa em vez de 0,7 s. Ao fim de cada resposta, o painel mostra o modelo e o tempo.
 
+### Ajustes da escuta · 2.0.1
+
+- A janela de áudio do Whisper era curta demais. Em frases de cerca de 9 s, ele repetia ou inventava texto no fim, e “E da França?” virava “Ida França”. A janela agora tem folga, por cerca de 0,01 s a mais nas falas curtas.
+- O microfone continua aberto enquanto o Mac confere se você disse só “Jarvis”. Antes, o começo da pergunta seguinte podia se perder. Ele fecha antes de pensar e de falar, exceto pela opção **Falar por cima**.
+- “Para a conversa”, “parar conversas” e “abra o projeto Revlines”, formas em que o Whisper escreve os comandos, agora funcionam.
+
 ## Conversa local com Kokoro · 1.4
 
 No Mac Mini, conecte um microfone, headset ou AirPods. Selecione a entrada em Ajustes do Sistema → Som → Entrada. Aguarde as missões e conversas terminarem, salve rascunhos e rode no Terminal
@@ -48,12 +104,12 @@ cd ~/myjarvis && git pull --ff-only && bash Instalar-Voz.command
 
 O instalador usa Python 3.12 do Homebrew em um ambiente isolado e verifica os modelos de áudio por SHA-256. Requer internet para a instalação. O download dos três arquivos de áudio soma cerca de 502 MB. O Qwen3 1.7B ocupa mais cerca de 1,4 GB. Há também os pacotes de software. Abra o Ollama antes de começar. A instalação preserva o histórico, o modelo Small anterior e o serviço de início automático.
 
-- Para entender a fala, Whisper Small se instalado (desde a 1.5) ou [Whisper Base multilíngue](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md) via [pywhispercpp](https://github.com/absadiki/pywhispercpp). As falas curtas usam janelas de áudio menores. Nomes próprios podem sair errados. Confira a transcrição.
+- Para entender a fala, Whisper Small se instalado (desde a 1.5) ou [Whisper Base multilíngue](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md) via [pywhispercpp](https://github.com/absadiki/pywhispercpp). As falas curtas usam janelas de áudio menores, com folga desde a 2.0.1. Nomes próprios podem sair errados. Confira a transcrição.
 - Para responder em português, [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) com três vozes pt-BR. Whisper e Kokoro usam um processo local iniciado sob demanda e liberado depois de dez minutos sem uso.
 - **Rápida masculina** (voz padrão quando instalada) e **Rápida feminina**, da [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), rodam no processador, sem disputar a placa gráfica com o Qwen. Uma frase fica pronta em cerca de 0,4 s e o processo usa cerca de 0,45 GB. O instalador ainda não baixa os arquivos; eles ficam em `~/.myjarvis/voice-lab`. Se falhar, a voz Kokoro assume.
 - Diga **fale mais rápido** ou **fale mais devagar** para mudar o ritmo. A escolha fica guardada neste navegador. A Chatterbox não muda de ritmo.
 - Diga **resumo dos meus projetos** para ouvir os PRs abertos e as missões pendentes de todos eles.
-- Se o Qwen começar a resposta prometendo ou afirmando uma ação, ela é trocada por um aviso de que nada mudou. Ações reais sempre passam por proposta e confirmação.
+- Se o Qwen começar a resposta prometendo ou afirmando uma ação, ela é trocada por um aviso de que nada mudou. Ações reais passam por proposta e confirmação, exceto as do Mac marcadas com “Não” na tabela abaixo.
 - **Natural masculina** e **Natural feminina**, da [Chatterbox em português do Brasil](https://huggingface.co/theoracleguy/Chatterbox-Multilingual-pt-br-MLX) (MIT), compactada para 8 bits. Aparecem no menu de vozes quando os arquivos existem em `~/.myjarvis/voice-lab`; o instalador ainda não os baixa. Imitam vozes sintéticas, não uma pessoa. No Mac mini M4 de 16 GB o primeiro som sai em cerca de 2 a 3,5 s em conversas curtas e 6 s em respostas longas, porque a voz e o Qwen dividem a placa gráfica. Usa entre 1 e 2,2 GB e sai da memória após três minutos parada. Se falhar, a voz Kokoro assume.
 - Por voz, quais e quantos PRs estão abertos, o mais antigo e o mais recente saem direto do inventário salvo, sem o Qwen e sem omissões. Vale para perguntas simples em português sobre o projeto aberto. Se a leitura do GitHub estiver incompleta, a pergunta segue para o Qwen; se tiver mais de um dia, a resposta diz a data.
 - Enquanto você fala, o Qwen já lê a parte fixa dos dados do projeto. Uma pergunta geral cancela essa leitura para não esperar por ela.
@@ -63,42 +119,58 @@ O instalador usa Python 3.12 do Homebrew em um ambiente isolado e verifica os mo
 ### Conversar
 
 1. Abra http://127.0.0.1:4310/ no Chrome atualizado. Clique em **Falar**, no Mammut Face do centro ou no microfone do chat. Autorize o microfone no navegador e em Ajustes do Sistema → Privacidade e Segurança → Microfone se necessário.
-2. Quando aparecer **Ouvindo**, fale e faça uma pausa de cerca de 0,7 segundo (1,3 s depois de uma fala curta, como “Jarvis”) ou clique em **Enviar agora**. O limite é 40 segundos por fala, com encerramento após 12 segundos sem detectar voz. Confira a transcrição que aparece no painel.
-3. Se quiser reabrir o microfone depois de cada resposta falada, marque **Continuar ouvindo depois de cada resposta**. A opção começa desmarcada. O microfone para antes da transcrição e da resposta. Para encerrar use ×, Esc ou diga “Jarvis, parar conversa” enquanto estiver ouvindo. Trocar de aba também fecha a conversa. Clique em **Minha vez** para interromper a geração ou a leitura e falar de novo. A interrupção é por botão. Respostas já concluídas continuam no histórico.
+2. Quando aparecer **Ouvindo**, fale e faça uma pausa de cerca de 0,55 segundo (1 s depois de uma fala curta, como “Jarvis”) ou clique em **Enviar agora**. O limite é 40 segundos por fala, com encerramento após 12 segundos sem detectar voz. O texto da conversa não aparece durante a fala, só quando ela para.
+3. O microfone reabre depois de cada resposta falada. Para desligar isso, desmarque **Continuar ouvindo depois de cada resposta**. O navegador guarda a sua escolha. O microfone para antes da transcrição e da resposta. Para encerrar use ×, Esc ou diga “Jarvis, parar conversa” enquanto estiver ouvindo. Trocar de aba também fecha a conversa. Clique em **Minha vez** para interromper a geração ou a leitura e falar de novo. A interrupção é por botão. Respostas já concluídas continuam no histórico.
 4. Para comparar as vozes, cancele a escuta, escolha **Alex**, **Dora** ou **Santa** e clique em **Testar voz**. Alex é a opção inicial. A escolha fica neste navegador. Em inglês são usadas as vozes locais do sistema. **Ouvir resposta** lê a última resposta do chat.
 
 ### Exemplos
 
 - “Jarvis, abra o Revline.” Seleciona o projeto se não houver um rascunho de chat, missão ou revisão que seria apagado.
-- “Jarvis, abra o Opensky.” Encerra a conversa e abre a janela do Opensky. O botão **Controlar Mac** faz o mesmo.
+- “Jarvis, abra o controle do Mac.” Encerra a conversa e abre o pedido de permissões do Controle do Jarvis. O botão **Controlar Mac** faz o mesmo.
 - “Jarvis, quais são minhas pendências?” Informa o total e lê até três pendências do projeto aberto.
 - “Jarvis, crie uma missão: testar o login.” Propõe a missão e registra depois do seu “sim, pode” ou do botão **Confirmar**.
 - “Abra a central de homologação.” Abre a seção no painel sem rodar testes.
 - “Quais são as três prioridades para hoje?” Envia a pergunta ao mesmo chat local do projeto. A resposta usa as notas e as amostras do GitHub disponíveis. Verifique informações importantes.
 
-O áudio circula apenas no Mac, via loopback e memória. O MyJarvis não grava arquivos de áudio. Perguntas ao Qwen e respostas ficam no histórico SQLite e nos backups locais. Comandos de navegação não entram no chat. A fala não executa comandos de Terminal, alterações em bancos dos projetos, publicação ou envio de mensagens a outras pessoas. O envio a agentes externos só ocorre depois da confirmação. Não há escuta permanente por palavra de ativação.
+O áudio circula apenas no Mac, via loopback e memória. O MyJarvis não grava arquivos de áudio. Perguntas e respostas ficam no histórico SQLite e nos backups locais. Comandos de navegação não entram no chat. A fala não executa comandos de Terminal, alterações em bancos dos projetos, publicação ou envio de mensagens a outras pessoas. O envio a agentes externos só ocorre depois da confirmação. A escuta pela palavra “Jarvis” vem desligada.
 
-## Controlar o Mac com o Opensky
+## Conversa com o Claude
 
-O [Opensky](https://github.com/saadkamal/opensky) é uma alternativa de código aberto (MIT) ao Skydive da OpenAI, instalada à parte em `/Applications/Opensky.app`. O MyJarvis comanda o motor desse app, sem abrir a janela dele.
+A conversa por voz e o chat escrito usam o Claude Opus 5.6 pelo login do Claude Code neste Mac. Não há chave de API nem cobrança separada, mas o uso conta nos limites do plano. Ele usa a busca na web e as ferramentas descritas em **Assistente com ferramentas**. Sem internet, sem login ou com o limite atingido, o Qwen local assume por um minuto e depois o Claude é tentado de novo.
+
+- **O que vai para a Anthropic:** a frase, a memória, até 24 turnos recentes de todos os projetos e, em perguntas de projeto, as anotações e trechos do GitHub. Também vão os documentos, as páginas, os e-mails e os arquivos que você pedir para ele ler, e o texto da seção do painel quando a frase diz “esta página”. O áudio não sai do Mac.
+- **Internet:** o Claude pesquisa quando você pede ou quando a resposta depende de algo recente, como notícia, preço ou resultado. A tela mostra “Buscando na internet…” e a resposta leva alguns segundos a mais. Ele também lê páginas públicas, mas não preenche formulários. Os termos pesquisados saem do Mac. A instrução proíbe pôr neles memória, anotações ou dados dos projetos, mas isso é uma instrução ao modelo, não um bloqueio técnico. Sem o Claude, perguntas que dependem da internet ou das suas contas recebem um aviso, não um palpite.
+- **Memória:** o Jarvis guarda fatos duradouros que você contar, a partir só das suas frases, e os usa em todos os projetos. “Lembre que…” guarda na hora, “Esqueça que…” apaga, e “O que você lembra de mim?” lista. Frases com cara de senha, documento ou conta não entram na memória. Os fatos ficam no SQLite local e nas cópias diárias, por até sete cópias.
+- **Limpar** apaga a conversa do projeto, não a memória.
+
+## Controlar o Mac
+
+O **Controle do Jarvis** é um app pequeno do próprio projeto (`mac-app/main.swift`), sem janela, instalado em `~/Applications`. Ele só executa um passo por vez, a pedido do MyJarvis, e fecha após dois minutos parado. Para instalar: `node mac-app/build.mjs` (requer o Xcode). O macOS prende as permissões a cada compilação: se o código do app mudar, é preciso ligá-las de novo.
+
+Fechar aba e mudar o navegador de tela são pedidos ao próprio navegador (`browser.mjs`). Na primeira vez, o macOS pergunta se o `node` pode controlar o Safari ou o Chrome. A escolha fica em Ajustes, Privacidade e Segurança, Automação.
 
 | Diga | O que acontece | Confirmação |
 |---|---|---|
-| “Abra a Calculadora.” “Abra a pasta Downloads.” “Abra o site github.com.” | Abre na hora, sem permissão extra | Não |
+| “Abra a Calculadora.” “Abra a pasta Downloads.” “Abra o site github.com.” | Abre na hora, sem permissão extra. Sites abrem no Safari, a não ser que você diga outro navegador | Não |
 | “Desça a página no Safari.” “Suba a página.” | Rola a janela | Não |
+| “Abra uma nova aba no Safari.” | Abre a aba com Cmd+T, só em navegadores. Sem o nome, usa o navegador recente ou o Safari | Não |
+| “Feche esta aba.” “Feche o site.” | Fecha a aba da frente no Safari, Chrome, Brave ou Edge. Nunca fecha o próprio painel | Não |
+| “Mova o Chrome para a segunda tela.” | Leva a janela do navegador, com todas as abas, para a outra tela | Não |
 | “O que está na tela do Numbers?” | O modelo local olha só essa janela e responde | Não |
-| “Digite comprar pneus no Notas.” | Escreve no campo ativo do app, sem apertar Enter | “Sim, pode” ou **Confirmar** |
-| “Clique em Exportar no Numbers.” | Procura o botão pelo nome e, se não achar, pela imagem | “Sim, pode” ou **Confirmar** |
+| “Digite comprar pneus no Notas.” | Escreve no campo ativo do app, sem apertar Enter | Não |
+| “Clique em Exportar no Numbers.” | Procura o botão pelo nome e, se não achar, pela imagem | Só quando achou pela imagem: “Sim, pode” ou **Confirmar** |
 
 Sem o nome do app, vale o último aberto ou usado pelo Jarvis nos últimos dez minutos.
 
-**Permissões.** Rolar, digitar, clicar e olhar a tela exigem o Opensky ligado em **Ajustes → Privacidade e Segurança → Acessibilidade**. Olhar a tela e achar botões pela imagem também exigem **Gravação de Tela**. O MyJarvis passa a usar essas permissões, então um defeito nele poderia clicar ou digitar no Mac. Para cortar o acesso, desligue o Opensky nessas duas listas.
+**Fala livre.** Quando a frase não segue os modelos da tabela, como “dá uma descida aí no Safari”, o Claude (ou o Qwen, sem internet) escolhe uma ação dessa mesma lista. Isso leva cerca de 2 segundos a mais. O nome do app, do botão, o endereço e o texto precisam ter sido ditos na frase, e os bloqueios continuam valendo. Com um site aberto no Safari, “entra em Contato” clica no link com esse nome. “Abra Paddock Series” também vale, se esse link estiver na página. No Chrome os links não são achados pelo nome. Se o pedido não estiver na lista, o Jarvis avisa e nada é feito.
 
-**Limites.** Cada pedido faz um único clique. A IA não escolhe textos nem teclas. Botões com nomes ligados a pagar, comprar, enviar, publicar, excluir, aceitar ou autorizar são recusados, mas a lista não reconhece todo botão perigoso, por isso confira antes de confirmar. Terminal, Ajustes do Sistema, senhas e apps de agentes não recebem cliques nem texto. Se a janela mudar ou você mexer no mouse, a ação para.
+**Permissões.** Rolar, digitar, clicar e olhar a tela exigem o Controle do Jarvis ligado em **Ajustes → Privacidade e Segurança → Acessibilidade**. Olhar a tela e achar botões pela imagem também exigem **Gravação de Tela**. O MyJarvis passa a usar essas permissões, então um defeito nele poderia clicar ou digitar no Mac. Para cortar o acesso, desligue o Controle do Jarvis nessas duas listas.
 
-**Privacidade.** O modelo de tela (1,9 GB, baixado na configuração do Opensky) roda no Mac. Imagens não são guardadas, e o histórico não registra o texto digitado. Quando outro app cobre o painel, o microfone abre só para ouvir a sua confirmação.
+**Limites.** Cada pedido faz um único clique. A IA não escolhe textos nem teclas. Botões com nomes ligados a pagar, comprar, enviar, publicar, excluir, aceitar ou autorizar são recusados, mas a lista não reconhece todo botão perigoso, e o clique em botão achado pelo nome sai na hora, sem confirmação. Terminal, Ajustes do Sistema, senhas e apps de agentes não recebem cliques nem texto. Se a janela mudar ou você mexer no mouse, a ação para.
 
-O motor depende de partes internas do Opensky 0.9.19, e uma atualização pode interromper a ligação. Para controlar as versões, desligue a atualização automática em **Settings → More → Updates**.
+**Privacidade.** Só o pedido de olhar a tela (“o que está na tela?”) envia uma foto, apenas da janela em uso, para a Anthropic. Botões são achados no Mac, pelo nome ou por leitura de texto local. Depois de abrir ou usar um site, o Jarvis lê os nomes dos links visíveis para o Whisper reconhecê-los na sua fala. Esses nomes ficam na memória do Mac e não são gravados nem enviados. Imagens não são guardadas pelo MyJarvis, e o histórico não registra o texto digitado. Quando outro app cobre o painel, o microfone abre só para ouvir a sua confirmação.
+
+O app recusa por conta própria clicar, digitar ou fotografar em terminais, Ajustes do Sistema, gerenciadores de senha e agentes de IA.
 
 ## Painel no Mac Mini
 
@@ -156,7 +228,7 @@ git pull --ff-only && node --test --test-isolation=none *.test.mjs test.mjs && n
 
 Abra http://127.0.0.1:4310 no mesmo navegador e perfil da v0.3. Recarregue com Command+Shift+R. Use uma aba de cada vez ao editar. As missões e decisões são importadas para SQLite na primeira abertura. Se a importação falhar, mantenha os dados do navegador e recarregue. Após a migração, a cópia antiga fica em localStorage sob missions-v03-backup. O resumo em texto inclui missões e decisões, sem histórico do chat.
 
-Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 1.6.0 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
+Se instalou o início automático, não abra um segundo servidor. Use `cd ~/myjarvis && git pull --ff-only && node login.mjs restart`. Confirme a versão 2.0.1 na área de evidências e atualize o GitHub para carregar as descrições dos PRs. Se uma CLI instalada depois do LaunchAgent não aparecer, execute `node login.mjs install` no Terminal com o PATH correto.
 
 ## Central de Homologação · 1.1
 

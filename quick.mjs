@@ -57,9 +57,9 @@ export function quickReply(question,{project,rows,repos,previous='',now=Date.now
 
 // "Você já está fazendo o que eu pedi?" is answered from the real queue.
 export function working(question,running){
-  if(!aboutWork(question))return null
+  if(!aboutWork(question)&&!/\b(?:progresso|segundo plano)\b/.test(simple(question)))return null
   const n=running()
-  return {answer:n?`Sim, ${n>1?`há ${n} análises`:'há uma análise'} dos agentes em andamento.`:'Não, agora não estou executando nada. Eu só faço algo depois de propor a ação e você confirmar.',refs:[]}
+  return {answer:n?`Sim, ${n>1?`há ${n} tarefas`:'há uma tarefa'} em andamento.`:'Não, agora não estou executando nada. Eu só faço algo depois de propor a ação e você confirmar.',refs:[]}
 }
 
 // "Quais são os meus projetos em aberto?" covers every project, not the open one.

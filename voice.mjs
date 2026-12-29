@@ -1,4 +1,4 @@
-import {promptNames,voiced,looping} from './voice-utils.js'
+import {hint,leaked,repair,voiced,looping} from './voice-utils.js'
 import {accessSync,constants,lstatSync} from 'node:fs'
 import {execFile} from 'node:child_process'
 import {join} from 'node:path'
@@ -31,15 +31,17 @@ export function wave(pcm){
   h.write('data',36);h.writeUInt32LE(pcm.length,40)
   return Buffer.concat([h,pcm])
 }
-export function recognize({file,model},pcm,en,signal){
+// Whisper marks sounds in brackets, such as [Música]. Nobody said those words.
+export const spoken=out=>out.replace(/\[[^\]]*\]/g,' ').replace(/\s+/g,' ').trim()
+export function recognize({file,model},pcm,en,signal,names){
   const input=wave(pcm)
   return new Promise((resolve,reject)=>{
-    const args=['-m',model,'-l',en?'en':'pt','-nt','-np','-t','4','-of','/dev/null','--prompt',promptNames,'-f','-']
+    const args=['-m',model,'-l',en?'en':'pt','-nt','-np','-t','4','-of','/dev/null','--prompt',hint(en,names),'-f','-']
     const child=execFile(file,args,{timeout:90000,signal,maxBuffer:131072,
       env:{PATH:'/usr/bin:/bin',HOME:process.env.HOME,LANG:'en_US.UTF-8',TMPDIR:process.env.TMPDIR}},
       (err,out)=>{
         if(err)return reject(Error('transcription'))
-        const text=out.replace(/\s+/g,' ').trim()
+        const text=spoken(out)
         if(!text||text.length>1500||/^(?:\[.*\]|\(.*\)|[.?!… ]+)$/.test(text))return reject(Error('empty'))
         resolve(text)
       })
@@ -47,7 +49,7 @@ export function recognize({file,model},pcm,en,signal){
     child.stdin.end(input)
   })
 }
-export function voiceEndpoint(engine,transcribe=recognize){
+export function voiceEndpoint(engine,transcribe=recognize,names=()=>[]){
   let occupied=false
   return async(req,res,send)=>{
     const tool=engine()
@@ -74,8 +76,9 @@ export function voiceEndpoint(engine,transcribe=recognize){
       const pcm=Buffer.concat(parts)
       // Whisper invents looping sentences from silence: never run it on one.
       if(!voiced(new Int16Array(new Uint8Array(pcm).buffer)))throw Error('empty')
-      const text=await transcribe(tool,pcm,req.headers['x-jarvis-language']==='en',controller.signal)
-      if(looping(text))throw Error('empty')
+      const en=req.headers['x-jarvis-language']==='en'
+      const heard=await transcribe(tool,pcm,en,controller.signal,names()),text=en?heard:repair(heard)
+      if(looping(text)||leaked(text))throw Error('empty')
       if(!controller.signal.aborted)send({text})
     }catch(e){
       if(!controller.signal.aborted)send({error:e.message==='empty'?'empty':'transcription'},422)

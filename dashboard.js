@@ -217,14 +217,14 @@ export function dashboard({t,headers,projects}){
   function render(current,data,stats,loaded,select){
     motion();clock();gauges()
     links.forEach(([,key,pt,en],i)=>label(shortcuts[i],t(pt,en)))
-    label($('#brandIcon'),'MyJarvis · 1.3.0')
+    label($('#brandIcon'),'MyJarvis · 2.0.0')
     label(core,t('Conversar com Jarvis','Chat with Jarvis'))
     label(stage,t('Central de Homologação','Staging center'))
     stage.innerHTML=icon('pr')+'<span>'+t('Homologação','Staging')+'</span>'+icon('arrow')
     $('#sync').innerHTML=icon('sync')+'<span>'+t('Atualizar GitHub','Refresh GitHub')+'</span>'
     label($('#sync'),t('Atualizar GitHub','Refresh GitHub'))
     $('#desktopOpen').innerHTML=icon('cpu')+'<span>'+t('Controlar Mac','Control Mac')+'</span>'
-    label($('#desktopOpen'),t('Abrir o Opensky para controlar o Mac','Open Opensky to control this Mac'))
+    label($('#desktopOpen'),t('Pedir as permissões para controlar o Mac','Ask for the permissions to control this Mac'))
     $('#brief').innerHTML=icon('download')+t('Baixar resumo','Download brief')
     $('#projectName').textContent=current
     $('#actTitle').innerHTML=icon('chart')+t('Atividade dos agentes','Agent activity')
@@ -240,13 +240,13 @@ export function dashboard({t,headers,projects}){
       const rows=repos.map(repo=>stats.find(r=>r.repo===repo))
       const prs=rows.every(r=>r&&!r.stale&&!r.error&&Number.isInteger(r.prs))?rows.reduce((n,r)=>n+r.prs,0):'—'
       const todo=loaded?data[name].filter(m=>!m.note&&!m.done).length:'—'
-      const b=button(nav,'<span class="pbrand"><i>'+badges[i]+'</i><b></b>'+icon('arrow')+'</span><span class="counts"></span>',()=>{
+      const b=button(nav,'<span class="pbrand"><i>'+(badges[i]||name.slice(0,2).toUpperCase())+'</i><b></b>'+icon('arrow')+'</span><span class="counts"></span>',()=>{
         select(name)
         const active=$('#projectTabs button.active')
         active.focus({preventScroll:true})
         jump('#workspace')
       })
-      b.style.setProperty('--tone',accents[i]);b.classList.toggle('active',current===name)
+      b.style.setProperty('--tone',accents[i%accents.length]);b.classList.toggle('active',current===name)
       b.setAttribute('aria-pressed',current===name)
       b.querySelector('b').textContent=name
       b.querySelector('.counts').innerHTML=[[repos.length,t(repos.length===1?'Repositório':'Repositórios',repos.length===1?'Repository':'Repositories')],[prs,t('PRs abertos','Open PRs')],[todo,t('Pendentes','Pending')]].map(([value,key])=>'<span><b>'+value+'</b><small>'+key+'</small></span>').join('')
