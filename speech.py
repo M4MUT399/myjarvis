@@ -28,10 +28,11 @@ speaker = Kokoro.from_session(session, str(root / 'voices-v1.0.bin'))
 def reply(req):
     if 'pcm' in req:
         samples = np.frombuffer(base64.b64decode(req['pcm'], validate=True), '<i2').astype('float32') / 32768
-        # 50 encoder steps/s. Leave room after short commands, use full windows for long input.
-        width = min(1500, max(512, len(samples) // 320 + 160))
+        # 50 encoder steps/s. A tight window made Whisper repeat and invent text at the
+        # end of 9 s sentences and hear "E da França?" as "Ida França".
+        width = min(1500, max(768, len(samples) * 3 // 640))
         parts = recognizer.transcribe(samples, language=req['lang'], audio_ctx=width,
-                                      initial_prompt='Jarvis, Revline, Goxl, My Harborly e 2MT.')
+                                      initial_prompt=req['hint'])
         return {'text': ' '.join(p.text.strip() for p in parts)}
     if req.get('voice') not in ('pm_alex', 'pf_dora', 'pm_santa'):
         raise ValueError('voice')

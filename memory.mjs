@@ -28,6 +28,7 @@ export function openMemory(dir){
     CREATE TABLE IF NOT EXISTS daily_index(repo TEXT,day TEXT,at INTEGER,sha TEXT,open TEXT,PRIMARY KEY(repo,day));
     CREATE TABLE IF NOT EXISTS imports(digest TEXT PRIMARY KEY);
   `)
+  if(!db.prepare('PRAGMA table_info(turns)').all().some(c=>c.name==='at'))db.exec('ALTER TABLE turns ADD COLUMN at INTEGER')
   function transaction(fn){
     db.exec('BEGIN IMMEDIATE')
     try{fn();db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
@@ -38,7 +39,8 @@ export function openMemory(dir){
   }
   const insert=db.prepare('INSERT INTO notes(project,text,note,done) VALUES(?,?,?,?)')
   function notes({action,project:p,legacy,id,text,note,done,architecture}){
-    if(action==='import'){
+    if(action==='list'){}
+    else if(action==='import'){
       transaction(()=>{
         for(const project of Object.keys(projects)){
           const rows=legacy?.[project]??[]
@@ -62,12 +64,15 @@ export function openMemory(dir){
   }
   return {db,backup,notes,list,
     history:p=>db.prepare('SELECT question,answer,refs,mode FROM turns LEFT JOIN citations ON id=turn_id WHERE project=? ORDER BY id DESC LIMIT 20').all(p).reverse(),
+    // The latest turns of every project: one person, one conversation.
+    recent:(limit=40)=>db.prepare('SELECT project,question,answer,mode FROM turns LEFT JOIN citations ON id=turn_id ORDER BY id DESC LIMIT ?').all(limit).reverse(),
+    search:(since,limit)=>db.prepare('SELECT project,question,answer,at FROM turns WHERE coalesce(at,0)>=? ORDER BY id DESC LIMIT ?').all(since,limit),
     clear:p=>transaction(()=>{
       db.prepare('DELETE FROM citations WHERE turn_id IN (SELECT id FROM turns WHERE project=?)').run(p)
       db.prepare('DELETE FROM turns WHERE project=?').run(p)
     }),
     record:(p,q,a,{refs,mode})=>transaction(()=>{
-      const {lastInsertRowid}=db.prepare('INSERT INTO turns(project,question,answer) VALUES(?,?,?)').run(p,q,a)
+      const {lastInsertRowid}=db.prepare('INSERT INTO turns(project,question,answer,at) VALUES(?,?,?,?)').run(p,q,a,Date.now())
       db.prepare('INSERT INTO citations VALUES(?,?,?)').run(lastInsertRowid,JSON.stringify(refs),mode)
     }),
     save:r=>transaction(()=>{

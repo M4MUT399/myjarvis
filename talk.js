@@ -1,8 +1,16 @@
 import {orbit} from './dashboard.js'
-import {aboutWork,intent,macCue,localVoices,detector,segments,promptNames,sentences} from './voice-utils.js'
+import {aboutWork,intent,macLike,localVoices,detector,segments,hints,sentences,wakeWord,ownVoice,overlap} from './voice-utils.js'
 
 const mic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>'
-export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
+// Sound choices stay in this browser, which knows its microphones and speakers.
+export const soundDefaults={volume:1,barge:true,bargeLevel:2,wake:false,wakeStrict:false,background:false,silence:.55,gate:2,mic:'',out:''}
+export function sound(){
+  try{return {...soundDefaults,...JSON.parse(localStorage.getItem('jarvisSound')||'{}')}}catch{return {...soundDefaults}}
+}
+export const saveSound=change=>{const next={...sound(),...change};localStorage.setItem('jarvisSound',JSON.stringify(next));return next}
+const doing={read_webpage:['Lendo a página…','Reading the page…'],use_service:['Consultando seus serviços…','Checking your services…'],analyze_document:['Analisando o documento…','Analyzing the document…'],read_file:['Lendo o arquivo…','Reading the file…'],
+  search_files:['Procurando arquivos…','Looking for files…'],look_at_screen:['Olhando a tela…','Looking at the screen…'],get_project_context:['Consultando o projeto…','Checking the project…'],create_event:['Criando o evento…','Creating the event…']}
+export function talk({ui=()=>{},emergency=()=>{},state,t,headers,ask,project,desktop,action,sync,applied}){
   const el=id=>document.getElementById(id)
   const box=el('voiceBox'),main=el('voiceMain'),end=el('voiceEnd'),again=el('voiceRepeat')
   const text=el('voiceText'),reply=el('voiceReply'),select=el('voiceChoice'),test=el('voiceTest')
@@ -18,13 +26,47 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
   // behind it only until that request ends, and hears only its answer.
   let away=false
   const notices=[]
+  // `ear` listens for Edson talking over an answer. `guard` waits for the name.
+  // `kept` holds the microphone while a sentence that may be only the name is read.
+  let ear=null,guard=null,kept=null,deaf=false,resting=false
+  const free=()=>away||sound().background
+  const microphone=()=>({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true,...(sound().mic?{deviceId:sound().mic}:{})}})
+  function shut(open){
+    if(!open)return
+    open.closed=true
+    if(open.node)open.node.port.onmessage=null
+    open.source?.getTracks().forEach(tr=>tr.stop())
+    open.audio?.close().catch(()=>{})
+  }
+  // One microphone, delivered in pieces of 32 ms.
+  async function microphoneInto(open,heard){
+    try{
+      open.audio=new AudioContext({sampleRate:16000})
+      await open.audio.resume()
+      await open.audio.audioWorklet.addModule('/recorder.js')
+      open.source=await navigator.mediaDevices.getUserMedia(microphone())
+      if(open.closed){shut(open);return false}
+      open.node=new AudioWorkletNode(open.audio,'jarvis-pcm')
+      open.node.port.onmessage=({data})=>heard(data)
+      open.audio.createMediaStreamSource(open.source).connect(open.node).connect(open.audio.destination)
+      return true
+    }catch{shut(open);return false}
+  }
+  function compact(on){
+    if(box.open){box.close()}
+    box.dataset.compact=on?'1':''
+    on?box.show():box.showModal()
+    el('voiceCompact').textContent=on?'⤢':'–'
+    el('voiceCompact').ariaLabel=on?t('Expandir','Expand'):t('Compactar','Compact')
+  }
   const cut=el('voiceInterrupt')
   function unlock(){
     if(!window.AudioContext)return
     if(!output||output.state==='closed')output=new AudioContext()
     output.resume().catch(()=>{})
+    if(sound().out)output.setSinkId?.(sound().out).catch(()=>{})
   }
-  const valid=id=>id===turn&&box.open&&(!document.hidden||away)
+  const valid=id=>id===turn&&box.open&&(!document.hidden||free())
   function release(){
     clearTimeout(alarm)
     if(processor){processor.port.onmessage=null;processor.disconnect();processor=null}
@@ -36,6 +78,9 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
   }
   function interrupt(){
     turn++
+    shut(ear);ear=null
+    shut(guard);guard=null
+    shut(kept);kept=null
     release()
     controller?.abort()
     controller=null
@@ -53,8 +98,10 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
     el('core').dataset.stage=stage
     mode=stage
     el('voiceState').textContent=message
-    const active=['record','waiting','transcribing','thinking','speaking'].includes(stage)
+    const active=['record','waiting','transcribing','thinking','speaking','standby'].includes(stage)
     const task=!!offer
+    // A spoken turn stays spoken. Its text appears when the conversation rests.
+    el('voiceLog').hidden=active&&!!voices.length
     el('taskOffer').hidden=!task
     el('voiceSave').disabled=el('voiceDiscard').disabled=['transcribing','thinking'].includes(stage)
     main.hidden=active&&stage!=='record'
@@ -72,10 +119,11 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
       t('Sem voz local em português. Instale uma voz brasileira em Acessibilidade no Mac e reabra o navegador. As respostas aparecem em texto.','No local English voice. Install one in Mac Accessibility and restart your browser. Replies will appear as text.')
   }
   function close(){
+    resting=true
     drop()
     away=false
     interrupt()
-    hands.checked=false
+    hands.checked=false // The saved choice comes back in open().
     output?.close().catch(()=>{});output=null
     el('core').dataset.stage='idle'
     if(box.open)box.close()
@@ -118,15 +166,17 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
   const warm=()=>fetch('/prepare',{method:'POST',headers,body:JSON.stringify({project:state().current,en:state().en,voice:localStorage.getItem('jarvisVoice17-'+lang)||(state().en?'':'st_masculina')})}).catch(()=>{})
   select.onchange=()=>{localStorage.setItem('jarvisVoice17-'+lang,select.value);warm()}
   synth?.addEventListener('voiceschanged',options)
+  fetch('/voice',{headers}).then(r=>r.json()).then(s=>{installed(s);options()}).catch(()=>{})
   function done(message=t('Sua vez','Your turn')+detail){
     interrupt();detail='';show('idle',message)
     if(!offer)away=false
-    if(document.hidden&&!away)return close()
-    if(!offer&&notices.length)announce()
+    if(document.hidden&&!free())return close()
+    if(!offer&&notices.length)return announce()
+    if(!offer&&sound().wake&&!resting)standby()
   }
   function fail(message){
     detail=''
-    hands.checked=false
+    if(!sound().wake)hands.checked=false
     done(message)
   }
   // Fetch the next sentence while the current one plays. A turn owns all of
@@ -160,10 +210,11 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
         if(!finished)return
         if(!started)return done(t('Resposta em texto','Text reply'))
         // A proposal opens the microphone once for the answer.
-        if(resume==='answer'&&offer){
+        const then=typeof resume==='function'?resume():resume
+        if(then==='answer'&&offer){
           show('waiting',t('Diga “sim, pode” ou “não”…','Say “yes, confirm” or “no”…'))
           alarm=setTimeout(()=>{if(valid(id)&&offer)listen(false,t('Diga “sim, pode” ou “não”…','Say “yes, confirm” or “no”…'))},260)
-        }else if(resume&&hands.checked&&!document.hidden){
+        }else if(then&&hands.checked&&(!document.hidden||sound().background)){
           show('waiting',t('Retomando a escuta…','Resuming…'))
           alarm=setTimeout(()=>{if(valid(id))hands.checked?listen():done()},260)
         }else done()
@@ -186,18 +237,21 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
           if(!buffer)throw Error()
           playing=output.createBufferSource()
           playing.buffer=buffer
-          playing.connect(output.destination)
+          const gain=output.createGain()
+          gain.gain.value=sound().volume
+          playing.connect(gain).connect(output.destination)
           playing.onended=complete
           playing.start()
           prepare()
         }else{
           const u=new SpeechSynthesisUtterance(item.text)
-          utterance=u;u.voice=voice;u.lang=voice.lang;u.rate=pace()/1.2
+          utterance=u;u.voice=voice;u.lang=voice.lang;u.rate=pace()/1.2;u.volume=Math.min(1,sound().volume)
           u.onend=()=>{if(u===utterance)complete()}
           u.onerror=()=>{if(u===utterance)error()}
           synth.speak(u)
         }
-        show('speaking',t('Falando…','Speaking…'))
+        listenOver(id)
+        show('speaking',ear?t('Falando… pode me interromper','Speaking… you can interrupt me'):t('Falando…','Speaking…'))
         alarm=setTimeout(error,45000)
       }catch{error()}
     }
@@ -209,6 +263,55 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
       next()
     }
   }
+  // Keeps the last second, so the first word said over the answer is not lost.
+  function listenOver(id){
+    if(ear||deaf||!sound().barge||!navigator.mediaDevices?.getUserMedia||!window.AudioWorkletNode)return
+    const mine=ear={chunks:[]},over=overlap(sound().bargeLevel)
+    microphoneInto(mine,data=>{
+      if(mine!==ear||!valid(id))return
+      mine.chunks.push(data)
+      if(mine.chunks.length>36)mine.chunks.shift()
+      if(mode==='speaking'&&over(data)){
+        mine.spoken=reply.textContent
+        ear=null
+        listen(true,null,mine)
+      }
+    })
+  }
+  // Waits for "Jarvis". Each sentence is transcribed on this Mac and dropped
+  // unless it starts with the name. Nothing is shown, saved or sent.
+  async function standby(){
+    interrupt()
+    if(!box.dataset.compact)compact(true)
+    text.textContent='';reply.textContent=''
+    show('standby',t('Diga “Jarvis” para me chamar','Say “Jarvis” to call me'))
+    const id=turn,mine=guard={}
+    let samples=[],size=0,detect=detector({silence:.45}),working=false
+    const reset=()=>{samples=[];size=0;detect=detector({silence:.45})}
+    const ok=await microphoneInto(mine,async data=>{
+      if(mine!==guard||!valid(id)||working)return
+      samples.push(data);size+=data.length
+      const now=detect(data)
+      // Without speech, only the last half second is kept.
+      if(!now.speech)while(size>12000){size-=samples[0].length;samples.shift()}
+      if(!now.done&&size<16000*12)return
+      if(!now.speech)return reset()
+      const pcm=new Int16Array(size)
+      let at=0
+      for(const part of samples){pcm.set(part,at);at+=part.length}
+      reset();working=true
+      try{
+        const r=await fetch('/voice',{method:'POST',headers:{...headers,'Content-Type':'application/octet-stream','X-Jarvis-Language':state().en?'en':'pt'},body:pcm})
+        const said=r.ok?wakeWord((await r.json()).text||'',sound().wakeStrict):null
+        if(said===null||mine!==guard||!valid(id))return
+        interrupt()
+        unlock()
+        hands.checked=!!voices.length
+        said?dispatch(turn,said):listen(false,t('Estou ouvindo…','I’m listening…'))
+      }catch{}finally{working=false}
+    })
+    if(!ok&&valid(id)&&mine===guard){guard=null;resting=true;done(t('Não consegui abrir o microfone','Could not open the microphone'));resting=false}
+  }
   function speak(id,value,resume=false){
     if(valid(id))playback(id,resume)(segments(value),true)
   }
@@ -217,7 +320,9 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
     text.textContent=phrase
     let answer=''
     if(cmd.type==='stop')return close()
-    away=!!offer?.mac||macCue(cmd.question||phrase)
+    if(cmd.type==='emergency'){drop();emergency();return tell(id,t('Parei tudo. Para religar, abra a Central.','Everything stopped. Turn it back on in the control center.'),false)}
+    if(cmd.type==='quiet'){drop();return hands.checked?listen():done()}
+    away=!!offer?.mac||offer?.kind==='tool'||macLike(cmd.question||phrase)
     if(offer){
       const current=offer
       show('thinking',t('Conferindo…','Checking…'))
@@ -231,7 +336,9 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
     // A lone "Jarvis": keep listening once, silently, for the question.
     if(cmd.type==='wake'&&!waited){
       waited=true
-      return listen(false,t('Pode falar, estou ouvindo…','Go ahead, I’m listening…'))
+      const open=kept
+      kept=null
+      return listen(false,t('Pode falar, estou ouvindo…','Go ahead, I’m listening…'),open)
     }
     waited=false
     if(cmd.type==='hello'||cmd.type==='wake'){
@@ -248,6 +355,15 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
         localStorage.setItem('jarvisPace',now)
         answer=cmd.step>0?t('Pronto, agora falo mais rápido.','Done, I speak faster now.'):t('Pronto, agora falo mais devagar.','Done, I speak slower now.')
       }
+    }else if(cmd.type==='time'){
+      answer=t('São ','It is ')+new Date().toLocaleTimeString(state().en?'en-US':'pt-BR',{hour:'2-digit',minute:'2-digit'})+'.'
+    }else if(cmd.type==='volume'||cmd.type==='voice'||cmd.type==='mute'){
+      answer=adjust(cmd.type==='mute'?'mute_microphone':cmd.type==='voice'?cmd.to||(/femin|dora/i.test(select.selectedOptions[0]?.text||'')?'male':'female'):cmd.step>0?'louder':'quieter')
+      if(cmd.type==='mute')return done(answer)
+    }else if(cmd.type==='settings'){
+      if(!box.dataset.compact)compact(true)
+      ui({show:'voice'})
+      answer=t('Aqui estão as configurações.','Here are the settings.')
     }else if(cmd.type==='leave'){
       answer=t('Eu sempre fico com um projeto aberto. Para trocar, diga: abra o projeto Goxl. Para ver todos, peça um resumo dos meus projetos.','One project is always open. To switch, say: open project Goxl.')
     }else if(cmd.type==='desktop'){
@@ -268,17 +384,29 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
       const result=aboutWork(cmd.question||phrase)?{type:'none'}:await act(id,{action:'propose',project:state().current,phrase:cmd.question||phrase})
       if(!result)return
       if(result.type!=='none')return outcome(id,result)
-      const feed=playback(id,true),split=sentences()
+      // A tool may put another app in front, so this turn goes on behind it.
+      away=true
+      let asks=null
+      const resume=()=>asks?'answer':true
+      const feed=playback(id,resume),split=sentences()
       reply.textContent=''
       answer=await ask(cmd.question,{signal:controller.signal,meta:m=>{
         if(valid(id)&&m.model)detail=' · '+m.model+' · '+(m.ms/1000).toFixed(1).replace('.',state().en?'.':',')+' s'
-      },delta:chunk=>{
+      },searching:()=>{
+        if(valid(id)&&mode==='thinking')show('thinking',t('Buscando na internet…','Searching the web…'))
+      },tool:name=>{
+        if(valid(id)&&mode==='thinking')show('thinking',t(...(doing[name]||['Executando…','Working…'])))
+      },ui:event=>{
+        if(!valid(id))return
+        if(event.voice)adjust(event.voice);else{if(event.show&&!box.dataset.compact)compact(true);ui(event)}
+      },proposal:p=>{if(valid(id)){asks=p;propose(p);feed([p.say])}},
+      delta:chunk=>{
         if(!valid(id))return
         reply.textContent+=chunk
         feed(split(chunk))
       }})
       if(!valid(id))return
-      if(!answer)return fail(el('feedback').textContent||t('Não recebi resposta do Qwen.','No response from Qwen.'))
+      if(!answer)return fail(el('feedback').textContent||t('Não recebi resposta.','No response.'))
       reply.textContent=answer
       feed(split('',true),true)
       return
@@ -298,7 +426,7 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
       }else if(result.type==='proposal')action({action:'cancel',project:result.project,token:result.token}).catch(()=>{})
       return null
     }catch(e){
-      if(valid(id))fail(e.message==='busy'?t('Qwen está ocupado. Nada foi feito. Tente de novo em instantes.','Qwen is busy. Nothing was done. Try again shortly.'):
+      if(valid(id))fail(e.message==='busy'?t('Estou ocupado com outro pedido. Nada foi feito. Tente de novo em instantes.','I am busy with another request. Nothing was done. Try again shortly.'):
         t('Não recebi a confirmação do servidor. Confira o histórico de ações antes de repetir.','The server did not confirm. Check the action history before trying again.'))
       return null
     }
@@ -316,12 +444,24 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
       return
     }
     if(result.type==='proposal'){
+      propose(result)
+      return tell(id,result.say,'answer')
+    }
+    if(result.type==='done'){
+      applied(result)
+      for(const event of result.ui||[])ui(event)
+      if(result.kind==='agent'&&result.mission)watch(result.mission,result.agents,state().current)
+    }
+    tell(id,result.say)
+  }
+  function propose(result){
       offer=result;asked=0
       const input=el('voiceTask'),agent=result.kind==='agent'
       input.value=result.detail
       input.readOnly=!result.editable
       input.rows=agent?7:3
       el('voiceTaskLabel').textContent=agent?t('Texto completo que será enviado','Full text that will be sent'):
+        result.kind==='tool'?t('Ação que espera o seu sim','Action waiting for your yes'):
         result.kind==='mac'?t('Ação no Mac','Action on this Mac'):
         result.kind==='complete'?t('Missão a concluir','Task to complete'):t('Texto a registrar','Text to record')
       const image=el('offerImage')
@@ -333,13 +473,24 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
         drop()
         if(!['transcribing','thinking'].includes(mode))fail(t('A proposta expirou. Nada foi feito.','The proposal expired. Nothing was done.'))
       },result.ms-1500)
-      return tell(id,result.say,'answer')
+  }
+  function adjust(change){
+    const s=sound(),name=()=>select.selectedOptions[0]?.text||''
+    if(change==='slower'||change==='faster'){localStorage.setItem('jarvisPace',Math.min(1.5,Math.max(.9,Math.round((pace()+(change==='faster'?.15:-.15))*100)/100)));return t('Pronto.','Done.')}
+    if(change==='louder'||change==='quieter'){
+      const v=Math.min(2,Math.max(.2,Math.round((s.volume+(change==='louder'?.25:-.25))*100)/100))
+      saveSound({volume:v})
+      return v===s.volume?t('Já estou no limite do volume.','My volume is at its limit.'):change==='louder'?t('Aumentei o volume.','Louder now.'):t('Baixei o volume.','Quieter now.')
     }
-    if(result.type==='done'){
-      applied(result)
-      if(result.kind==='agent'&&result.mission)watch(result.mission,result.agents,state().current)
+    if(change==='male'||change==='female'){
+      const next=[...select.options].find(o=>(change==='female'?/femin|dora|luciana/i:/mascul|alex|santa|felipe/i).test(o.text))
+      if(!next)return t('Não tenho outra voz dessas neste Mac.','There is no such voice on this Mac.')
+      select.value=next.value;select.onchange()
+      return t('Pronto, esta é a minha nova voz.','Done, this is my new voice.')
     }
-    tell(id,result.say)
+    if(change==='mute_microphone'){hands.checked=false;hands.onchange();saveSound({wake:false});return t('Microfone desligado','Microphone off')}
+    if(change==='wake_word_on'||change==='wake_word_off'){saveSound({wake:change==='wake_word_on'});return t('Pronto.','Done.')}
+    return ''
   }
   // Speak only when the dialog is open and quiet. The panel always shows it.
   function announce(){
@@ -364,64 +515,77 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
       announce()
     },4000)
   }
-  async function transcribe(id,pcm){
+  // After a lone "Jarvis", the question may start before Whisper has read the name.
+  // The microphone stays open until then, so its first words are not lost.
+  function keep(){
+    if(!stream||!ctx||!processor)return
+    const open=kept={audio:ctx,source:stream,node:processor,chunks:[]}
+    processor.port.onmessage=({data})=>open.chunks.push(data)
+    ctx=stream=processor=null
+  }
+  async function transcribe(id,pcm,over=null){
+    if(!waited&&!offer)keep()
     release()
-    show('transcribing',t('Transcrevendo…','Transcribing…'))
+    show('transcribing',t('Pensando…','Thinking…'))
     controller=new AbortController()
     try{
       const r=await fetch('/voice',{method:'POST',headers:{...headers,'Content-Type':'application/octet-stream',
         'X-Jarvis-Language':state().en?'en':'pt'},body:pcm,signal:controller.signal})
       const data=await r.json()
       if(!valid(id))return
-      if(!r.ok||!data.text||data.text===promptNames){
+      if(!r.ok||!data.text||Object.values(hints).includes(data.text)){
         return fail(r.status===429?t('Outra transcrição está em curso.','Another transcription is running.'):
           data.error==='transcription'?t('Verifique o Whisper no Mac.','Check Whisper on your Mac.'):t('Não entendi. Tente de novo.','Please try again.'))
       }
+      // It heard itself: stop trying to be interrupted until the page reloads.
+      if(over&&ownVoice(data.text,over)){deaf=true;return done(t('Ouvi a minha própria voz. Desliguei a interrupção por fala até recarregar a página; com fone ela funciona melhor.','I heard my own voice, so talking over me is off until you reload.'))}
+      if(intent(data.text).type!=='wake'){shut(kept);kept=null}
       await dispatch(id,data.text)
     }catch{if(valid(id))fail(t('Não consegui processar a fala. Tente de novo.','Voice processing failed. Try again.'))}
   }
-  async function listen(interrupting=false,prompt=null){
+  async function listen(interrupting=false,prompt=null,seed=null){
+    resting=false
     interrupt()
     if(!prompt)waited=false
     detail=''
     const id=turn
     if(!interrupting&&state().pending)return fail(t('Aguarde a resposta do chat.','Wait for the chat reply.'))
     if(!navigator.mediaDevices?.getUserMedia||!window.AudioWorkletNode)return fail(t('Abra no Chrome atualizado no Mac.','Open in an updated Chrome browser on Mac.'))
-    show('waiting',t('Preparando microfone…','Preparing microphone…'))
+    if(!seed)show('waiting',t('Preparando microfone…','Preparing microphone…'))
     if(!offer)warm()
     let audio
     try{
-      audio=ctx=new AudioContext({sampleRate:16000})
+      audio=ctx=seed?.audio||new AudioContext({sampleRate:16000})
+      if(seed){stream=seed.source;processor=seed.node}
       alarm=setTimeout(()=>{if(valid(id))fail(t('Verifique as permissões do microfone e tente de novo.','Check microphone access and try again.'))},30000)
       await audio.resume()
       if(!valid(id))return
-      const r=await fetch('/voice',{headers})
-      const settings=await r.json()
+      const settings=seed?{ready:true,neural,natural,fast}:await (await fetch('/voice',{headers})).json()
       const ready=settings.ready
       if(!valid(id))return
       if(neural!==!!settings.neural||natural!==!!settings.natural||fast!==!!settings.fast){installed(settings);options()}
       if(!ready)return fail(t('Instale a voz no Terminal com cd ~/myjarvis && bash Instalar-Voz.command','In Terminal run cd ~/myjarvis && bash Instalar-Voz.command'))
-      await audio.audioWorklet.addModule('/recorder.js')
+      if(!seed)await audio.audioWorklet.addModule('/recorder.js')
       if(!valid(id))return
-      const source=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
+      const source=seed?.source||await navigator.mediaDevices.getUserMedia(microphone())
       if(!valid(id)){source.getTracks().forEach(tr=>tr.stop());return}
       stream=source
-      const input=audio.createMediaStreamSource(source)
-      const processorNode=processor=new AudioWorkletNode(audio,'jarvis-pcm')
+      const input=seed?null:audio.createMediaStreamSource(source)
+      const processorNode=processor=seed?.node||new AudioWorkletNode(audio,'jarvis-pcm')
       const samples=new Int16Array(40*16000)
-      const detect=detector()
+      const detect=detector({silence:sound().silence,gate:[.018,.009,.005][sound().gate-1]})
       let pos=0,heard=false
       const silence=t('Não detectei fala. Confira o microfone.','No speech detected. Check the microphone.')
       chunkEnd=()=>{
         if(!valid(id))return
-        if(!heard||pos<4000)return fail(silence)
-        transcribe(id,samples.subarray(0,pos))
+        if(!heard||pos<4000)return sound().wake&&!offer?done():fail(silence)
+        transcribe(id,samples.subarray(0,pos),seed?.spoken)
       }
       show('record',prompt||t('Ouvindo…','Listening…'))
       source.getAudioTracks()[0].onended=()=>{if(valid(id)&&mode==='record')fail(silence)}
       clearTimeout(alarm)
       alarm=setTimeout(()=>chunkEnd?.(),42000)
-      processorNode.port.onmessage=({data})=>{
+      const take=({data})=>{
         if(!valid(id)||mode!=='record')return
         const part=data.subarray(0,samples.length-pos)
         samples.set(part,pos);pos+=part.length
@@ -433,7 +597,9 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
         bars.append(bar)
         if(reading.done)chunkEnd()
       }
-      input.connect(processorNode).connect(audio.destination)
+      processorNode.port.onmessage=take
+      if(seed)for(const data of seed.chunks)take({data})
+      input?.connect(processorNode).connect(audio.destination)
     }catch(e){
       if(!valid(id))return
       fail(e.name==='NotAllowedError'?t('Libere o microfone no navegador e em Privacidade e Segurança no Mac.','Allow microphone access in the browser and Mac privacy settings.'):
@@ -447,7 +613,10 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
     text.textContent='';reply.textContent=''
     el('voiceTitle').textContent='Jarvis · '+state().current
     options()
-    box.showModal()
+    hands.checked=!read&&!!voices.length&&localStorage.getItem('jarvisHands')!=='0'
+    box.dataset.compact=''
+    compact(false)
+    resting=false
     if(read){
       reply.textContent=state().lastReply
       const id=++turn
@@ -477,10 +646,23 @@ export function talk({state,t,headers,ask,project,desktop,action,sync,applied}){
   main.onclick=()=>mode==='record'?chunkEnd?.():listen()
   test.onclick=()=>speak(++turn,t('Olá! Aqui é o Jarvis. Como posso ajudar?','Hi! This is Jarvis. How can I help?'))
   again.onclick=()=>speak(++turn,reply.textContent)
-  end.onclick=()=>fail(t('Pausado','Paused'))
+  end.onclick=()=>{resting=true;hands.checked=false;done(t('Pausado','Paused'));resting=false}
+  el('voiceCompact').onclick=()=>compact(!box.dataset.compact)
+  hands.onchange=()=>localStorage.setItem('jarvisHands',hands.checked?'1':'0')
   el('voiceClose').onclick=close
   box.oncancel=e=>{e.preventDefault();close()}
   window.addEventListener('pagehide',close)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&box.open&&!away)close()})
-  return {labels}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&box.open&&!free())close()})
+  // The browser only lets sound start after a click, so waiting for the name
+  // begins with the first one.
+  addEventListener('pointerdown',e=>{
+    if(!sound().wake||box.open||e.target.closest?.('#voiceBox,#voiceOpen,#talkHere,#core'))return
+    unlock();options();resting=false;compact(true);standby()
+  },{once:true})
+  return {labels,adjust,
+    wake(on){saveSound({wake:on});if(on&&!box.open){unlock();options();resting=false;compact(true);standby()}else if(!on&&mode==='standby')close()},
+    options:()=>{options();return {voices:[...select.options].map(o=>[o.value,o.text]),current:select.value,pace:pace()}},
+    choose(value){options();select.value=value;select.onchange()},
+    try(){if(!box.open){unlock();options();resting=true;compact(true)}test.onclick()},
+    notice(value){notices.push(value);if(mode==='standby'){interrupt();mode='idle'}announce()}}
 }

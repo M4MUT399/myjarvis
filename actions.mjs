@@ -71,7 +71,7 @@ export function direct(phrase){
   if(task)return {action:'task',text:task[1]}
 }
 
-export function createActions({db,memory,queue,think,snapshot=()=>[],now=Date.now}){
+export function createActions({db,memory,queue,think,snapshot=()=>[],now=Date.now,smart=()=>false}){
   db.exec(`CREATE TABLE IF NOT EXISTS actions(
     id INTEGER PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
     mission INTEGER, at INTEGER NOT NULL)`)
@@ -256,8 +256,8 @@ ${prior?`Current proposal: ${prior.kind}, "${prior.text}". The sentence below co
 
   async function propose(phrase,project,en,prior){
     const known=direct(phrase)
-    if(!known&&refused(phrase))return say(en?'I do not do that by voice. I can record it as a task if you say: create a task.':'Isso eu não faço por voz. Se quiser, registro como missão: diga crie uma missão e o texto.')
-    const item=known||(prior||mayAct(phrase)?await suggest(phrase,project,en,prior):null)
+    if(!known&&refused(phrase)&&!smart())return say(en?'I do not do that by voice. I can record it as a task if you say: create a task.':'Isso eu não faço por voz. Se quiser, registro como missão: diga crie uma missão e o texto.')
+    const item=known||(prior||mayAct(phrase)&&!smart()?await suggest(phrase,project,en,prior):null)
     return item?prepare(item,phrase,project,en):{type:'none'}
   }
 
